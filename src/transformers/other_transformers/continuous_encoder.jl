@@ -96,7 +96,7 @@ each feature `ftr`:
 
 - If `ftr` is `OrderedFactor`, replace it with `coerce(ftr,
   Continuous)` (vector of floating point integers), unless
-  `ordered_factors=false` is specified, in which case one-hot encode
+  `one_hot_encode_ordered_factors=false` is specified, in which case one-hot encode
   it.
 
 - If `ftr` is `Count`, replace it with `coerce(ftr, Continuous)`.
@@ -120,7 +120,7 @@ In MLJ or MLJBase, bind an instance `model` to data with
 
 where
 
-- `X`: any Tables.jl compatible table. features can be of mixed type
+- `X`: Any Tables.jl compatible table. Features can be of mixed type
   but only those with element scitype `Multiclass` or `OrderedFactor`
   can be encoded. Check column scitypes with `schema(X)`.
 
@@ -129,36 +129,38 @@ Train the machine using `fit!(mach, rows=...)`.
 
 # Hyper-parameters
 
-- `drop_last=true`: whether to drop the column corresponding to the
+- `drop_last=false`: Whether to drop the column corresponding to the
   final class of one-hot encoded features. For example, a three-class
   feature is spawned into three new features if `drop_last=false`, but
   two just features otherwise.
 
-- `one_hot_ordered_factors=false`: whether to one-hot any feature
-  with `OrderedFactor` element scitype, or to instead coerce it
-  directly to a (single) `Continuous` feature using the order
+- `one_hot_ordered_factors=false`: Whether to one-hot any feature `ftr` with
+  `OrderedFactor` element scitype, or to instead coerce directly to a `Continuous` feature
+  using the indices of levels determined by `levels(ftr)`. For example, in this latter
+  case, `coerce([3, 5, 4], OrderedFactor)` is endoded as `[1.0, 3.0, 2.0]`.
+
 
 
 # Fitted parameters
 
 The fields of `fitted_params(mach)` are:
 
-- `features_to_keep`: names of features that will not be dropped from
+- `features_to_keep`:  Names of features that will not be dropped from
   the table
 
-- `one_hot_encoder`: the `OneHotEncoder` model instance for handling
+- `one_hot_encoder`: The `OneHotEncoder` model instance for handling
   the one-hot encoding
 
-- `one_hot_encoder_fitresult`: the fitted parameters of the
+- `one_hot_encoder_fitresult`: The fitted parameters of the
   `OneHotEncoder` model
 
 
 # Report
 
-- `features_to_keep`: names of input features that will not be dropped
+- `features_to_keep`: Names of input features that will not be dropped
   from the table
 
-- `new_features`: names of all output features
+- `new_features`: Names of all output features
 
 
 # Example
