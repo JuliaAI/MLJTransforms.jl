@@ -43,11 +43,19 @@
                                :age)
 
     # test exclusion of ordered factors:
-    t  = OneHotEncoder(ordered_factor=false)
+    t  = OneHotEncoder(one_hot_ordered_factors=false)
     f, = MLJBase.fit(t, 0, X)
     Xt = MLJBase.transform(t, f, X)
     @test keys(Xt) == (:name, :height, :favourite_number__5,
                        :favourite_number__7, :favourite_number__10, :age)
+
+    # test depwarnings:
+    encoder = @test_warn(
+        MLJTransforms.DEPWARN_ORDERED_FACTOR,
+        OneHotEncoder(ordered_factor=false),
+    )
+    @test encoder == OneHotEncoder(one_hot_ordered_factors=false)
+    @test !(@test_warn MLJTransforms.DEPWARN_ORDERED_FACTOR encoder.ordered_factor)
 
     @test :name in Tables.schema(Xt).names
     @test :favourite_number__5 in Tables.schema(Xt).names
