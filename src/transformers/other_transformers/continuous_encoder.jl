@@ -96,7 +96,7 @@ each feature `ftr`:
 
 - If `ftr` is `OrderedFactor`, replace it with `coerce(ftr,
   Continuous)` (vector of floating point integers), unless
-  `one_hot_encode_ordered_factors=false` is specified, in which case one-hot encode
+  `one_hot_ordered_factors=true` is specified, in which case one-hot encode
   it.
 
 - If `ftr` is `Count`, replace it with `coerce(ftr, Continuous)`.
@@ -135,9 +135,9 @@ Train the machine using `fit!(mach, rows=...)`.
   two just features otherwise.
 
 - `one_hot_ordered_factors=false`: Whether to one-hot any feature `ftr` with
-  `OrderedFactor` element scitype, or to instead coerce directly to a `Continuous` feature
-  using the indices of levels determined by `levels(ftr)`. For example, in this latter
-  case, `coerce([3, 5, 4], OrderedFactor)` is endoded as `[1.0, 3.0, 2.0]`.
+  `OrderedFactor` element scitype, or to instead replace it with `coerce(ftr,
+  Continuous)`. For example, in this latter case, `coerce([3, 5, 4], OrderedFactor)`
+  encodes as `[1.0, 3.0, 2.0]`.
 
 
 
