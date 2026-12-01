@@ -26,7 +26,7 @@ function MMI.fit(transformer::ContinuousEncoder, verbosity::Int, X)
 
     # fit the one-hot encoder:
     hot_encoder =
-        OneHotEncoder(; one_hot_ordered_factors=transformer.one_hot_ordered_factors,
+        OneHotEncoder(; one_hot_ordered_factors=transformer.ordered_factor,
                       drop_last=transformer.drop_last)
     hot_fitresult, _, hot_report = MMI.fit(hot_encoder, verbosity - 1, X)
 
