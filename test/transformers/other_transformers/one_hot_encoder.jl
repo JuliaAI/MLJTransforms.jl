@@ -1,4 +1,3 @@
-
 @testset "One-Hot" begin
     X = (name   = categorical(["Ben", "John", "Mary", "John"], ordered=true),
          height = [1.85, 1.67, 1.5, 1.67],
@@ -43,7 +42,7 @@
                                :age)
 
     # test exclusion of ordered factors:
-    t  = OneHotEncoder(ordered_factor=false)
+    t  = OneHotEncoder(one_hot_ordered_factors=false)
     f, = MLJBase.fit(t, 0, X)
     Xt = MLJBase.transform(t, f, X)
     @test keys(Xt) == (:name, :height, :favourite_number__5,
