@@ -1,8 +1,7 @@
-
 @with_kw_noshow mutable struct OneHotEncoder <: Unsupervised
     features::Vector{Symbol}   = Symbol[]
     drop_last::Bool            = false
-    ordered_factor::Bool       = true
+    one_hot_ordered_factors::Bool  = true
     ignore::Bool               = false
 end
 
@@ -47,7 +46,7 @@ function MMI.fit(transformer::OneHotEncoder, verbosity::Int, X)
     ref_name_pairs_given_feature = Dict{Symbol,Vector{Pair{<:Unsigned,Symbol}}}()
 
     allowed_scitypes = ifelse(
-        transformer.ordered_factor,
+        transformer.one_hot_ordered_factors,
         Union{Missing, Finite},
         Union{Missing, Multiclass}
     )
@@ -212,9 +211,9 @@ Train the machine using `fit!(mach, rows=...)`.
   encoded. Otherwise, encoding is further restricted to the specified
   features (`ignore=false`) or the unspecified features
   (`ignore=true`). This default behavior can be modified by the
-  `ordered_factor` flag.
+  `one_hot_ordered_factors` flag.
 
-- `ordered_factor=true`: when `false`, `OrderedFactor` features are
+- `one_hot_ordered_factors=true`: when `false`, `OrderedFactor` features are
   left untouched.
 
 - `drop_last=false`: whether to drop the column corresponding to the
