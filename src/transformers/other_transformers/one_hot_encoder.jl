@@ -1,34 +1,9 @@
-using Core: getptls
-mutable struct OneHotEncoder <: Unsupervised
-    features::Vector{Symbol}
-    drop_last::Bool
-    one_hot_ordered_factors::Bool
-    ignore::Bool
-end
-function OneHotEncoder(
-    ; features=Symbol[],
-    drop_last=false,
-    ordered_factor=nothing,
-    one_hot_ordered_factors=true,
-    ignore=false,
-    )
-    if !isnothing(ordered_factor)
-        Base.depwarn(DEPWARN_ORDERED_FACTOR, :OneHotEncoder)
-        one_hot_ordered_factors=ordered_factor
-    end
-    return OneHotEncoder(features, drop_last, one_hot_ordered_factors, ignore)
-end
 
-# See https://github.com/JuliaAI/MLJTransforms.jl/pull/105
-const DEPWARN_ORDERED_FACTOR =
-    "The `OneHotEncoder` property (hyperparameter) `ordered_factor` is deprecated. "*
-    "It has been renamed `one_hot_ordered_factors`. "
-function Base.getproperty(model::OneHotEncoder, property::Symbol)
-    if property == :ordered_factor
-        Base.depwarn(DEPWARN_ORDERED_FACTOR, :getproperty)
-        return getfield(model, :one_hot_ordered_factors)
-    end
-    getfield(model, property)
+@with_kw_noshow mutable struct OneHotEncoder <: Unsupervised
+    features::Vector{Symbol}   = Symbol[]
+    drop_last::Bool            = false
+    ordered_factor::Bool       = true
+    ignore::Bool               = false
 end
 
 # we store the categorical refs for each feature to be encoded and the
@@ -72,7 +47,7 @@ function MMI.fit(transformer::OneHotEncoder, verbosity::Int, X)
     ref_name_pairs_given_feature = Dict{Symbol,Vector{Pair{<:Unsigned,Symbol}}}()
 
     allowed_scitypes = ifelse(
-        transformer.one_hot_ordered_factors,
+        transformer.ordered_factor,
         Union{Missing, Finite},
         Union{Missing, Multiclass}
     )
@@ -239,7 +214,7 @@ Train the machine using `fit!(mach, rows=...)`.
   (`ignore=true`). This default behavior can be modified by the
   `ordered_factor` flag.
 
-- `one_hot_ordered_factors=true`: when `false`, `OrderedFactor` features are
+- `ordered_factor=true`: when `false`, `OrderedFactor` features are
   left untouched.
 
 - `drop_last=false`: whether to drop the column corresponding to the
