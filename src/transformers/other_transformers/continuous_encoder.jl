@@ -1,8 +1,11 @@
-
 @with_kw_noshow mutable struct ContinuousEncoder <: Unsupervised
     drop_last::Bool                = false
     one_hot_ordered_factors::Bool  = false
+    coerce_verbosity::Int = 1
 end
+
+isconvertible(T) = T <: Union{Continuous,Missing} ||
+T <:  Union{Finite,Missing} || T <: Union{Count,Missing}
 
 function MMI.fit(transformer::ContinuousEncoder, verbosity::Int, X)
 
@@ -10,10 +13,9 @@ function MMI.fit(transformer::ContinuousEncoder, verbosity::Int, X)
     s = schema(X)
     features = s.names
     scitypes = s.scitypes
-    Convertible = Union{Continuous, Finite, Count}
     feature_scitype_tuples = zip(features, scitypes) |> collect
     features_to_keep  =
-        first.(filter(t -> last(t) <: Convertible, feature_scitype_tuples))
+        first.(filter(t -> isconvertible(last(t)), feature_scitype_tuples))
     features_to_be_dropped = setdiff(collect(features), features_to_keep)
 
     if verbosity > 0
@@ -66,7 +68,8 @@ function MMI.transform(transformer::ContinuousEncoder, fitresult, X)
     X1 = transform(hot_encoder, hot_fitresult, X0)
 
     # convert remaining to continuous:
-    return coerce(X1, Count=>Continuous, OrderedFactor=>Continuous)
+    verbosity = transformer.coerce_verbosity
+    return coerce(X1, Count=>Continuous, OrderedFactor=>Continuous; verbosity)
 
 end
 
@@ -137,6 +140,9 @@ Train the machine using `fit!(mach, rows=...)`.
 - `one_hot_ordered_factors=false`: whether to one-hot any feature
   with `OrderedFactor` element scitype, or to instead coerce it
   directly to a (single) `Continuous` feature using the order
+
+- `coerce_verbosity=1`: `verbosity` level passed to `coerce` in call the `transform`. Set
+  to 0 to silently `transform` in the presence of missing values.
 
 
 # Fitted parameters
