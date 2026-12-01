@@ -93,16 +93,16 @@ Use this model to arrange all features (features) of a table to have
 `Continuous` element scitype, by applying the following protocol to
 each feature `ftr`:
 
-- If `ftr` is already `Continuous` retain it.
+- If `ftr` is already `Continuous` or `Union{Missing,Continuous}`, retain it.
 
-- If `ftr` is `Multiclass`, one-hot encode it.
+- If `ftr` is `Multiclass` or `Union{Missing, Multiclass}, one-hot encode it.
 
-- If `ftr` is `OrderedFactor`, replace it with `coerce(ftr,
-  Continuous)` (vector of floating point integers), unless
-  `ordered_factors=false` is specified, in which case one-hot encode
-  it.
+- If `ftr` is `OrderedFactor` or `Union{Missing, OrderedFactor}`, replace it with
+  `coerce(ftr, Continuous)` (vector of floating point integers), unless
+  `one_hot_ordered_factors=true` is specified, in which case one-hot encode it.
 
-- If `ftr` is `Count`, replace it with `coerce(ftr, Continuous)`.
+- If `ftr` is `Count` or `Union{Missing, Count}`, replace it with `coerce(ftr,
+  Continuous)`.
 
 - If `ftr` has some other element scitype, or was not observed in
   fitting the encoder, drop it from the table.
