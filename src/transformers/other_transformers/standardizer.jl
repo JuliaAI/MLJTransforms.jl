@@ -241,7 +241,7 @@ end
 metadata_model(UnivariateStandardizer,
     input_scitype   = AbstractVector{<:Infinite},
     output_scitype = AbstractVector{Continuous},
-    human_name = "single variable discretizer",
+    human_name = "single variable standardizer",
     load_path    = "MLJTransforms.UnivariateStandardizer")
 
 metadata_model(Standardizer,
