@@ -1,5 +1,11 @@
-
 @testset "Continuous encoder" begin
+
+    @test !MLJTransforms.isconvertible(Missing)
+    @test MLJTransforms.isconvertible(OrderedFactor)
+    @test MLJTransforms.isconvertible(Multiclass{3})
+    @test MLJTransforms.isconvertible(Continuous)
+    @test MLJTransforms.isconvertible(Count)
+    @test !MLJTransforms.isconvertible(String)
 
     X = (
         name  = categorical(["Ben", "John", "Mary", "John"], ordered=true),
@@ -11,12 +17,14 @@
         Height = [1.85, missing, 1.5, 1.67],
         FavouriteNumber = categorical([7, missing, 10, 5]),
         Age    = [23, missing, 14, 23],
+        edge = fill(missing, 4),
     )
 
     t  = ContinuousEncoder()
-    f, _, _ = @test_logs((:info, r"Some.*dropped\:.*\:rubbish\]"),
-                              MLJBase.fit(t, 1, X))
-
+    f, _,rprt = @test_logs(
+        (:info, MLJTransforms.INFO_DROPPED([:rubbish, :edge])),
+        MLJBase.fit(t, 1, X),
+    )
     Xt = @test_logs(
         (:info, r"^Trying"),
         (:info, r"^Trying"),
@@ -38,6 +46,8 @@
         :FavouriteNumber__10,
         :Age,
     )
+    @test rprt.new_features == collect(s.names)
+    @test Set(rprt.features_to_keep) == Set(setdiff(schema(X).names, [:rubbish, :edge]))
 
     t  = ContinuousEncoder(
         drop_last=true,

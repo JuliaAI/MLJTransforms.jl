@@ -1,11 +1,15 @@
+INFO_DROPPED(features) = "Some features cannot be replaced with "*
+    "`Continuous` features and will be dropped: "*
+    "$features. "
+
 @with_kw_noshow mutable struct ContinuousEncoder <: Unsupervised
     drop_last::Bool                = false
     one_hot_ordered_factors::Bool  = false
     coerce_verbosity::Int = 1
 end
 
-isconvertible(T) = T <: Union{Continuous,Missing} ||
-T <:  Union{Finite,Missing} || T <: Union{Count,Missing}
+isconvertible(T) = (T <: Union{Continuous,Missing} ||
+    T <:  Union{Finite,Missing} || T <: Union{Count,Missing}) && T != Missing
 
 function MMI.fit(transformer::ContinuousEncoder, verbosity::Int, X)
 
@@ -19,11 +23,7 @@ function MMI.fit(transformer::ContinuousEncoder, verbosity::Int, X)
     features_to_be_dropped = setdiff(collect(features), features_to_keep)
 
     if verbosity > 0
-        if !isempty(features_to_be_dropped)
-            @info "Some features cannot be replaced with "*
-            "`Continuous` features and will be dropped: "*
-            "$features_to_be_dropped. "
-        end
+        !isempty(features_to_be_dropped) && @info INFO_DROPPED(features_to_be_dropped)
     end
 
     # fit the one-hot encoder:
