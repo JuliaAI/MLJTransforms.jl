@@ -1,8 +1,15 @@
+INFO_DROPPED(features) = "Some features cannot be replaced with "*
+    "`Continuous` features and will be dropped: "*
+    "$features. "
 
 @with_kw_noshow mutable struct ContinuousEncoder <: Unsupervised
     drop_last::Bool                = false
     one_hot_ordered_factors::Bool  = false
+    transform_silently::Bool = false
 end
+
+isconvertible(T) = (T <: Union{Continuous,Missing} ||
+    T <:  Union{Finite,Missing} || T <: Union{Count,Missing}) && T != Missing
 
 function MMI.fit(transformer::ContinuousEncoder, verbosity::Int, X)
 
@@ -10,18 +17,13 @@ function MMI.fit(transformer::ContinuousEncoder, verbosity::Int, X)
     s = schema(X)
     features = s.names
     scitypes = s.scitypes
-    Convertible = Union{Continuous, Finite, Count}
     feature_scitype_tuples = zip(features, scitypes) |> collect
     features_to_keep  =
-        first.(filter(t -> last(t) <: Convertible, feature_scitype_tuples))
+        first.(filter(t -> isconvertible(last(t)), feature_scitype_tuples))
     features_to_be_dropped = setdiff(collect(features), features_to_keep)
 
     if verbosity > 0
-        if !isempty(features_to_be_dropped)
-            @info "Some features cannot be replaced with "*
-            "`Continuous` features and will be dropped: "*
-            "$features_to_be_dropped. "
-        end
+        !isempty(features_to_be_dropped) && @info INFO_DROPPED(features_to_be_dropped)
     end
 
     # fit the one-hot encoder:
@@ -66,7 +68,8 @@ function MMI.transform(transformer::ContinuousEncoder, fitresult, X)
     X1 = transform(hot_encoder, hot_fitresult, X0)
 
     # convert remaining to continuous:
-    return coerce(X1, Count=>Continuous, OrderedFactor=>Continuous)
+    verbosity = transformer.transform_silently ? 0 : 1
+    return coerce(X1, Count=>Continuous, OrderedFactor=>Continuous; verbosity)
 
 end
 
@@ -90,16 +93,16 @@ Use this model to arrange all features (features) of a table to have
 `Continuous` element scitype, by applying the following protocol to
 each feature `ftr`:
 
-- If `ftr` is already `Continuous` retain it.
+- If `ftr` is already `Continuous` or `Union{Missing,Continuous}`, retain it.
 
-- If `ftr` is `Multiclass`, one-hot encode it.
+- If `ftr` is `Multiclass` or `Union{Missing, Multiclass}, one-hot encode it.
 
-- If `ftr` is `OrderedFactor`, replace it with `coerce(ftr,
-  Continuous)` (vector of floating point integers), unless
-  `ordered_factors=false` is specified, in which case one-hot encode
-  it.
+- If `ftr` is `OrderedFactor` or `Union{Missing, OrderedFactor}`, replace it with
+  `coerce(ftr, Continuous)` (vector of floating point integers), unless
+  `one_hot_ordered_factors=true` is specified, in which case one-hot encode it.
 
-- If `ftr` is `Count`, replace it with `coerce(ftr, Continuous)`.
+- If `ftr` is `Count` or `Union{Missing, Count}`, replace it with `coerce(ftr,
+  Continuous)`.
 
 - If `ftr` has some other element scitype, or was not observed in
   fitting the encoder, drop it from the table.
@@ -136,7 +139,10 @@ Train the machine using `fit!(mach, rows=...)`.
 
 - `one_hot_ordered_factors=false`: whether to one-hot any feature
   with `OrderedFactor` element scitype, or to instead coerce it
-  directly to a (single) `Continuous` feature using the order
+  directly to a (single) `Continuous` feature using the order.
+
+- `transform_silently=false`: Set to `true` to suppress messages about the existence of
+  missing values when calling `transform` on data which contains them.
 
 
 # Fitted parameters
