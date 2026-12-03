@@ -5,7 +5,7 @@ INFO_DROPPED(features) = "Some features cannot be replaced with "*
 @with_kw_noshow mutable struct ContinuousEncoder <: Unsupervised
     drop_last::Bool                = false
     one_hot_ordered_factors::Bool  = false
-    coerce_verbosity::Int = 1
+    transform_silently::Bool = false
 end
 
 isconvertible(T) = (T <: Union{Continuous,Missing} ||
@@ -68,7 +68,7 @@ function MMI.transform(transformer::ContinuousEncoder, fitresult, X)
     X1 = transform(hot_encoder, hot_fitresult, X0)
 
     # convert remaining to continuous:
-    verbosity = transformer.coerce_verbosity
+    verbosity = transformer.transform_silently ? 0 : 1
     return coerce(X1, Count=>Continuous, OrderedFactor=>Continuous; verbosity)
 
 end
@@ -139,10 +139,10 @@ Train the machine using `fit!(mach, rows=...)`.
 
 - `one_hot_ordered_factors=false`: whether to one-hot any feature
   with `OrderedFactor` element scitype, or to instead coerce it
-  directly to a (single) `Continuous` feature using the order
+  directly to a (single) `Continuous` feature using the order.
 
-- `coerce_verbosity=1`: `verbosity` level passed to `coerce` in call the `transform`. Set
-  to 0 to silently `transform` in the presence of missing values.
+- `transform_silently=false`: Set to `true` to suppress messages about the existence of
+  missing values when calling `transform` on data which contains them.
 
 
 # Fitted parameters

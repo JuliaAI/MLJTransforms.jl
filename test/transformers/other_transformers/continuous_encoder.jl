@@ -25,6 +25,7 @@
         (:info, MLJTransforms.INFO_DROPPED([:rubbish, :edge])),
         MLJBase.fit(t, 1, X),
     )
+    # By default `transform` complains about missing values:
     Xt = @test_logs(
         (:info, r"^Trying"),
         (:info, r"^Trying"),
@@ -52,9 +53,9 @@
     t  = ContinuousEncoder(
         drop_last=true,
         one_hot_ordered_factors=true,
-        coerce_verbosity=0,
+        transform_silently=true,
     )
-    f, _, r = MLJBase.fit(t, 0, X)
+    f, _, r = @test_logs MLJBase.fit(t, 0, X)
     Xt = MLJBase.transform(t, f, X)
     @test scitype(Xt) <: MLJBase.Table(Union{MLJBase.Continuous,Missing})
     s = MLJBase.schema(Xt)
