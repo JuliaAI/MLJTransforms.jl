@@ -1,8 +1,9 @@
 
 function standardize(v)
-    map(v) do x
-        (x - mean(v))/std(v)
-    end
+    # compute the statistics once, not once per element:
+    μ = mean(v)
+    σ = std(v; mean=μ)
+    return map(x -> (x - μ)/σ, v)
 end
 
 function midpoints(v::AbstractVector{T}) where T <: Real
