@@ -6,7 +6,7 @@ using StableRNGs
 @testset "UnivariateBoxCox" begin
     # create some normal data:
     rng = StableRNG(123)
-    u = 3*randn(1000)
+    u = 3*randn(rng, 1000)
     u = u .- minimum(u) .+ eps()
 
     # check `normality` function:
