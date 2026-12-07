@@ -1,4 +1,3 @@
-
 function standardize(v)
     # compute the statistics once, not once per element:
     μ = mean(v)
@@ -36,11 +35,11 @@ const ERR_BOX_COX_FIT_DOMAIN2 = DomainError(
 
 ERR_BOX_COX_DOMAIN_WEAK(x, c) = DomainError(
     x,
-    "The Box-Cox transformation being applied requires all input > $(-c).",
+    "The Box-Cox transformation being applied requires all input ≥  $(-c).",
 )
 ERR_BOX_COX_DOMAIN_STRONG(x, c) = DomainError(
     x,
-    "The Box-Cox transformation being applied requires all input ≥ $(-c).",
+    "The Box-Cox transformation being applied requires all input > $(-c).",
 )
 
 function boxcox(lambda, c, x::Real)
