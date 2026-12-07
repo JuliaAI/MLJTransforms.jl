@@ -62,7 +62,7 @@ function MMI.fit(transformer::UnivariateBoxCoxTransformer, verbosity::Int,
              v::AbstractVector{T}) where T <: Real
 
     m = minimum(v)
-    m >= 0 || throw(ERR_BOX_COX_FIT_DOMAIN)
+    m >= 0 || throw(ERR_BOX_COX_FIT_DOMAIN(m))
 
     c = 0.0 # default
     if transformer.shift

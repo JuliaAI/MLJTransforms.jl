@@ -57,6 +57,9 @@ using StableRNGs
     t  = UnivariateBoxCoxTransformer()
     # without shift, the zero value(s) will trip fit!:
     @test_throws MLJTransforms.ERR_BOX_COX_FIT_DOMAIN2 MLJBase.fit(t, 0, v)
+    # as will negative values:
+    @test_throws MLJTransforms.ERR_BOX_COX_FIT_DOMAIN(-0.1) MLJBase.fit(t, 0, v .- 0.1)
+    # as will negative values:
     # shift data slightly to remove zeros, and train:
     v_plus = v .+ eps()
     f, = MLJBase.fit(t, 0, v_plus)
