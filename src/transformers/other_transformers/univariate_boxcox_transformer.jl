@@ -29,6 +29,7 @@ ERR_BOX_COX_FIT_DOMAIN(x) = DomainError(
     "Cannot fit a Box-Cox transformation when some data is negative.",
 )
 const ERR_BOX_COX_FIT_DOMAIN2 = DomainError(
+    0.0,
     "Zero value encountered in Box-Cox training data.\n"*
         "Consider calling `fit!` with `shift=true`."
 )
