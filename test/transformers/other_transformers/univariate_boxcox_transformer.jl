@@ -1,7 +1,7 @@
 using MLJTransforms
 using Test
 using MLJBase
-using StableRNGs
+using StableRNGs 
 
 @testset "UnivariateBoxCox" begin
     # create some normal data:
