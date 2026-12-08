@@ -28,7 +28,9 @@ function frequency_encoder_fit(
 )
     # 1. Define feature mapper
     function feature_mapper(col, name)
-        frequency_map = (!normalize) ? countmap(col) : proportionmap(col)
+        nonmissing_col = Missing <: eltype(col) ? collect(skipmissing(col)) : col
+        frequency_map =
+            (!normalize) ? countmap(nonmissing_col) : proportionmap(nonmissing_col)
         feat_levels = rawlevels(col)
         statistic_given_feat_val = Dict{eltype(feat_levels), output_type}(
             level => get(frequency_map, level, 0) for level in feat_levels

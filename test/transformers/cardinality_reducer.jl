@@ -245,6 +245,38 @@ end
     @test all(s -> (s <: Multiclass), schema(Xnew).scitypes)
 end
 
+@testset "Cardinality Reducer with Missing Values" begin
+    X = (
+        color = categorical([
+            "red",
+            "red",
+            "red",
+            "blue",
+            missing,
+            missing,
+            missing,
+            missing,
+        ]),
+    )
+    mach = fit!(machine(CardinalityReducer(min_frequency = 0.4), X); verbosity = 0)
+    @test fitted_params(mach).new_cat_given_col_val[:color] == Dict("blue" => "Other")
+
+    X_tr = MLJBase.transform(mach, X)
+    @test isequal(
+        unwrap.(X_tr.color),
+        ["red", "red", "red", "Other", missing, missing, missing, missing],
+    )
+
+    # All-missing column
+    all_missing = categorical(["red", "blue", missing])
+    all_missing .= missing
+    X_all_missing = (color = all_missing,)
+    mach_all_missing =
+        fit!(machine(CardinalityReducer(min_frequency = 0.4), X_all_missing); verbosity = 0)
+    @test isempty(fitted_params(mach_all_missing).new_cat_given_col_val[:color])
+    @test all(ismissing, MLJBase.transform(mach_all_missing, X_all_missing).color)
+end
+
 
 # Look into MLJModelInterfaceTest
 # Add tests to ensure categorical feature properties are as expected
