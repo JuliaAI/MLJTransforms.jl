@@ -123,3 +123,39 @@ end
     @test scs[end] === schema(X).scitypes[end]
     @test ts[end] == schema(X).types[end]
 end
+
+@testset "Frequency Encoding with Missing Values" begin
+    X = (color = categorical(["red", "red", "blue", missing, missing, missing]),)
+    X_no_missing = (color = categorical(["red", "red", "blue"]),)
+
+    mach = fit!(machine(FrequencyEncoder(normalize = true), X); verbosity = 0)
+    mach_no_missing =
+        fit!(machine(FrequencyEncoder(normalize = true), X_no_missing); verbosity = 0)
+
+    freqs = fitted_params(mach).statistic_given_feat_val[:color]
+    @test freqs["red"] ≈ Float32(2 / 3)
+    @test freqs["blue"] ≈ Float32(1 / 3)
+    @test sum(values(freqs)) ≈ 1.0f0
+    @test freqs == fitted_params(mach_no_missing).statistic_given_feat_val[:color]
+
+    X_tr = MLJBase.transform(mach, X)
+    @test X_tr.color[1:3] ≈ Float32[2 / 3, 2 / 3, 1 / 3]
+    @test all(ismissing, X_tr.color[4:6])
+
+    # Unnormalized counts remain unaffected and missing passes through
+    mach_raw = fit!(machine(FrequencyEncoder(normalize = false), X); verbosity = 0)
+    @test fitted_params(mach_raw).statistic_given_feat_val[:color] ==
+          Dict("red" => 2.0f0, "blue" => 1.0f0)
+    X_raw_tr = MLJBase.transform(mach_raw, X)
+    @test isequal(X_raw_tr.color, [2.0f0, 2.0f0, 1.0f0, missing, missing, missing])
+
+    # All-missing column
+    all_missing = categorical(["red", "blue", missing])
+    all_missing .= missing
+    X_all_missing = (color = all_missing,)
+    mach_all_missing =
+        fit!(machine(FrequencyEncoder(normalize = true), X_all_missing); verbosity = 0)
+    @test fitted_params(mach_all_missing).statistic_given_feat_val[:color] ==
+          Dict("red" => 0.0f0, "blue" => 0.0f0)
+    @test all(ismissing, MLJBase.transform(mach_all_missing, X_all_missing).color)
+end

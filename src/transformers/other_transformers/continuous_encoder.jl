@@ -28,7 +28,7 @@ function MMI.fit(transformer::ContinuousEncoder, verbosity::Int, X)
 
     # fit the one-hot encoder:
     hot_encoder =
-        OneHotEncoder(ordered_factor=transformer.one_hot_ordered_factors,
+        OneHotEncoder(; ordered_factor=transformer.one_hot_ordered_factors,
                       drop_last=transformer.drop_last)
     hot_fitresult, _, hot_report = MMI.fit(hot_encoder, verbosity - 1, X)
 
@@ -123,7 +123,7 @@ In MLJ or MLJBase, bind an instance `model` to data with
 
 where
 
-- `X`: any Tables.jl compatible table. features can be of mixed type
+- `X`: Any Tables.jl compatible table. Features can be of mixed type
   but only those with element scitype `Multiclass` or `OrderedFactor`
   can be encoded. Check column scitypes with `schema(X)`.
 
@@ -132,14 +132,15 @@ Train the machine using `fit!(mach, rows=...)`.
 
 # Hyper-parameters
 
-- `drop_last=true`: whether to drop the column corresponding to the
+- `drop_last=false`: Whether to drop the column corresponding to the
   final class of one-hot encoded features. For example, a three-class
   feature is spawned into three new features if `drop_last=false`, but
   two just features otherwise.
 
-- `one_hot_ordered_factors=false`: whether to one-hot any feature
-  with `OrderedFactor` element scitype, or to instead coerce it
-  directly to a (single) `Continuous` feature using the order.
+- `one_hot_ordered_factors=false`: Whether to one-hot any feature `ftr` with
+  `OrderedFactor` element scitype, or to instead replace it with `coerce(ftr,
+  Continuous)`. For example, in this latter case, `coerce([3, 5, 4], OrderedFactor)`
+  encodes as `[1.0, 3.0, 2.0]`.
 
 - `transform_silently=false`: Set to `true` to suppress messages about the existence of
   missing values when calling `transform` on data which contains them.
@@ -149,22 +150,22 @@ Train the machine using `fit!(mach, rows=...)`.
 
 The fields of `fitted_params(mach)` are:
 
-- `features_to_keep`: names of features that will not be dropped from
+- `features_to_keep`:  Names of features that will not be dropped from
   the table
 
-- `one_hot_encoder`: the `OneHotEncoder` model instance for handling
+- `one_hot_encoder`: The `OneHotEncoder` model instance for handling
   the one-hot encoding
 
-- `one_hot_encoder_fitresult`: the fitted parameters of the
+- `one_hot_encoder_fitresult`: The fitted parameters of the
   `OneHotEncoder` model
 
 
 # Report
 
-- `features_to_keep`: names of input features that will not be dropped
+- `features_to_keep`: Names of input features that will not be dropped
   from the table
 
-- `new_features`: names of all output features
+- `new_features`: Names of all output features
 
 
 # Example
