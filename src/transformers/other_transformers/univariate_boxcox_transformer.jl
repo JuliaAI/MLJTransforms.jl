@@ -1,4 +1,3 @@
-
 function standardize(v)
     # compute the statistics once, not once per element:
     μ = mean(v)
@@ -24,10 +23,29 @@ function normality(v)
     return cor(v, w)
 end
 
+ERR_BOX_COX_FIT_DOMAIN(x) = DomainError(
+    x,
+    "Cannot fit a Box-Cox transformation when some data is negative.",
+)
+const ERR_BOX_COX_FIT_DOMAIN2 = DomainError(
+    0.0,
+    "Zero value encountered in Box-Cox training data.\n"*
+        "Consider calling `fit!` with `shift=true`."
+)
+
+ERR_BOX_COX_DOMAIN_WEAK(x, c) = DomainError(
+    x,
+    "The Box-Cox transformation being applied requires all input ≥  $(-c).",
+)
+ERR_BOX_COX_DOMAIN_STRONG(x, c) = DomainError(
+    x,
+    "The Box-Cox transformation being applied requires all input > $(-c).",
+)
+
 function boxcox(lambda, c, x::Real)
-    c + x >= 0 || throw(DomainError)
+    c + x >= 0 || throw(ERR_BOX_COX_DOMAIN_WEAK(x, c))
     if lambda == 0.0
-        c + x > 0 || throw(DomainError)
+        c + x > 0 || throw(ERR_BOX_COX_DOMAIN_STRONG(x, c))
         return log(c + x)
     end
     return ((c + x)^lambda - 1)/lambda
@@ -45,7 +63,7 @@ function MMI.fit(transformer::UnivariateBoxCoxTransformer, verbosity::Int,
              v::AbstractVector{T}) where T <: Real
 
     m = minimum(v)
-    m >= 0 || error("Cannot perform a Box-Cox transformation on negative data.")
+    m >= 0 || throw(ERR_BOX_COX_FIT_DOMAIN(m))
 
     c = 0.0 # default
     if transformer.shift
@@ -53,8 +71,7 @@ function MMI.fit(transformer::UnivariateBoxCoxTransformer, verbosity::Int,
             c = 0.2*mean(v)
         end
     else
-        m != 0 || error("Zero value encountered in data being Box-Cox transformed.\n"*
-                        "Consider calling `fit!` with `shift=true`.")
+        m != 0 || throw(ERR_BOX_COX_FIT_DOMAIN2)
     end
 
     lambdas = range(-0.4, stop=3, length=transformer.n)
@@ -119,13 +136,12 @@ case the above is replaced with
 
     x -> log(x + c)
 
-Given user-specified hyper-parameters `n::Integer` and `shift::Bool`,
-the present implementation learns the parameters `c` and `λ` from the
-training data as follows: If `shift=true` and zeros are encountered in
-the data, then `c` is set to `0.2` times the data mean.  If there are
-no zeros, then no shift is applied. Finally, `n` different values of `λ`
-between `-0.4` and `3` are considered, with `λ` fixed to the value
-maximizing normality of the transformed data.
+Given user-specified hyper-parameters `n::Integer` and `shift::Bool`, the present
+implementation learns the parameters `c` and `λ` from the training data as follows: If
+`shift=true` and zeros are encountered in the data, then `c` is set to `0.2` times the
+data mean; if there are no zeros, then no shift is applied. No shift is applied if
+`shift=false`.  Finally, `n` uniformluy distributed values of `λ` between `-0.4` and `3`
+are considered, with `λ` fixed to the value maximizing normality of the transformed data.
 
 *Reference:* [Wikipedia entry for power
  transform](https://en.wikipedia.org/wiki/Power_transform).
