@@ -157,6 +157,54 @@ using Combinatorics
         )
     end
 
+    @testset "name conflicts" begin
+        # https://github.com/JuliaAI/MLJTransforms.jl/issues/120
+
+        # "external" conflict:
+        X = (A = [1.0, 2.0, 3.0], B = [4.0, 5.0, 6.0], A_B = [100.0, 200.0, 300.0])
+        Xt = MLJBase.transform(
+            machine(PolynomialTransformer(degree=2, features=[:A, :B])),
+            X,
+        )
+        @test Xt == (
+            A = [1.0, 2.0, 3.0],
+            B = [4.0, 5.0, 6.0],
+            A_B = [100.0, 200.0, 300.0],
+            A!_A! = [1.0, 4.0, 9.0],
+            A!_B! = [4.0, 10.0, 18.0],
+            B!_B! = [16.0, 25.0, 36.0],
+        )
+
+        # "internal" conflict:
+        Z = (a = [1.0, 2.0], b_c = [3.0, 4.0], a_b = [5.0, 6.0], c = [7.0, 8.0])
+        Xt = MLJBase.transform(machine(PolynomialTransformer(interactions_only=true)), Z)
+        @test Xt == (
+            a = [1.0, 2.0],
+            b_c = [3.0, 4.0],
+            a_b = [5.0, 6.0],
+            c = [7.0, 8.0],
+            a!_b_c! = [3.0, 8.0],
+            a!_a_b! = [5.0, 12.0],
+            a!_c! = [7.0, 16.0],
+            b_c!_a_b! = [15.0, 24.0],
+            b_c!_c! = [21.0, 32.0],
+            a_b!_c! = [35.0, 48.0],
+        )
+
+        # composing polynomial transformations:
+        Z = (A = [1.0, 2.0, 3.0], B = [4.0, 5.0, 6.0])
+        poly = PolynomialTransformer(interactions_only=true, degree=2)
+        Zt = MLJBase.transform(machine(poly), Z)
+        Ztt = MLJBase.transform(machine(poly), Zt)
+        @test Ztt == (
+            A = [1.0, 2.0, 3.0], B = [4.0, 5.0, 6.0],
+            A_B = [4.0, 10.0, 18.0],
+            A!_B! = [4.0, 10.0, 18.0],
+            A!_A_B! = [4.0, 20.0, 54.0],
+            B!_A_B! = [16.0, 50.0, 108.0],
+        )
+    end
+
     @testset "non-native table types" begin
         X = (A = [1, 2, 3], B = [4, 5, 6], C = [7, 8, 9]) |> DataFrame
         Xt = MLJBase.transform(PolynomialTransformer(interactions_only=true), nothing, X)
