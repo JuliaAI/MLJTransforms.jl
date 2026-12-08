@@ -23,9 +23,6 @@ function actualfeatures(features::Vector{Symbol}, table)
     return Tuple(features)
 end
 
-const MAX_DEPTH_NAME_CONFLICT_RESOLUTION = 10
-
-
 """
     new_names(existing_names, premonomials)
 
@@ -60,7 +57,7 @@ For more examples, see test/utils.jl.
 function new_names(existing_names, premonomials)
     suffix = ""
     candidates = []
-    for i in 1:MAX_DEPTH_NAME_CONFLICT_RESOLUTION
+    while true
         candidates = map(premonomials) do premonomial
             # wrap each variable names with suffix and prefix:
             premonomial = map(premonomial) do variable
@@ -74,7 +71,5 @@ function new_names(existing_names, premonomials)
         no_conflicts && break
         suffix *= "!"
     end
-    length(suffix) < MAX_DEPTH_NAME_CONFLICT_RESOLUTION ||
-        error("Unable to resolve name conflicts when generating new monomial names.")
     return Tuple(candidates)
 end
