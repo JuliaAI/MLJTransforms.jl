@@ -217,6 +217,19 @@ using Combinatorics
             B_C = [28, 40, 54]
         ))
     end
+
+    @testset "row table types" begin
+        X = (A = [1, 2, 3], B = [4, 5, 6], C = [7, 8, 9]) |> Tables.rowtable
+        Xt = MLJBase.transform(PolynomialTransformer(interactions_only=true), nothing, X)
+        @test Xt == (
+            A = [1, 2, 3],
+            B = [4, 5, 6],
+            C = [7, 8, 9],
+            A_B = [4, 10, 18],
+            A_C = [7, 16, 27],
+            B_C = [28, 40, 54]
+        ) |> Tables.rowtable
+    end
 end
 
 true

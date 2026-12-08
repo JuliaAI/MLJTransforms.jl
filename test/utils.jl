@@ -6,21 +6,22 @@
     @test MLJTransforms.actualfeatures([:A, :B], table) == (:A, :B)
     # Column provided, not in table
     @test_throws(
-        ArgumentError("Column(s) D are not in the dataset."),
+        MLJTransforms.ERR_FEATURE_MISSING([:D,]),
         MLJTransforms.actualfeatures([:A, :D], table),
     )
     # Non Infinite scitype column provided
     @test_throws(
-        ArgumentError("Column C's scitype is not Infinite."),
+        MLJTransforms.ERR_FEATURE_SCITYPE(:C),
         MLJTransforms.actualfeatures([:A, :C], table),
     )
-end
 
-@testset "has_infinite_scitype" begin
-    @test MLJTransforms.has_infinite_scitype([1.6, 1.7])
-    @test MLJTransforms.has_infinite_scitype([42, missing])
-    @test !MLJTransforms.has_infinite_scitype(["cat", "dog"])
-    @test !MLJTransforms.has_infinite_scitype(["cat", missing])
+    table = (
+        x = [1.6, 1.7],
+        y = [42, missing],
+        z = ["cat", "dog"],
+        w = ["cat", missing],
+    )
+    @test MLJTransforms.actualfeatures(nothing, table) == (:x, :y)
 end
 
 @testset "new_names" begin

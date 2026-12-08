@@ -1,26 +1,36 @@
 # add utility functions here
 
-has_infinite_scitype(col) = scitype(col) <:AbstractVector{<:Union{Missing,Infinite}}
+ERR_FEATURE_SCITYPE(feature) = ArgumentError("Column $feature's scitype is not Infinite. ")
+ERR_FEATURE_MISSING(diff) = ArgumentError(
+    string(
+        "Column(s) ",
+        join([x for x in diff], ", "),
+        " are not in the dataset."),
+)
 
 # method to extrac, `Infinite` scitype features from a table, given a subset of features.
-actualfeatures(features::Nothing, table) =
-    filter(Tables.columnnames(table)) do feature
-        MLJTransforms.has_infinite_scitype(Tables.getcolumn(table, feature))
+function actualfeatures(features, table)
+    s = Tables.rowtable(schema(table))
+    all_features = first.(s)
+    check_scitypes = !isnothing(features)
+    features = if isnothing(features)
+        all_features
+    else
+        diff = setdiff(features, all_features)
+        isempty(diff) || throw(ERR_FEATURE_MISSING(diff))
+        features
     end
-function actualfeatures(features::Vector{Symbol}, table)
-    diff = setdiff(features, Tables.columnnames(table))
-    diff != [] &&
-        throw(ArgumentError(string(
-            "Column(s) ",
-            join([x for x in diff], ", "),
-            " are not in the dataset."),
-                            )
-              )
-    for feature in features
-        MLJTransforms.has_infinite_scitype(Tables.getcolumn(table, feature)) ||
-            throw(ArgumentError("Column $feature's scitype is not Infinite."))
+    s_filtered = filter(s) do (feature, scitype, _)
+        if feature in features
+            if scitype <: Union{Missing,Infinite}
+                return true
+            else
+                check_scitypes && throw(ERR_FEATURE_SCITYPE(feature))
+            end
+        end
+        return false
     end
-    return Tuple(features)
+    return Tuple(first.(s_filtered))
 end
 
 """
