@@ -91,10 +91,11 @@ column_product(columns, premonomial...) =
 # # CORE IMPLEMENTATION
 
 function MMI.transform(model::PolynomialTransformer, _, X)
+    all_features = Tables.columnnames(Tables.columns(X))
     features = MLJTransforms.actualfeatures(model.features, X)
     kind_of_selection = model.interactions_only ? WithoutRepetitions() : WithRepetitions()
     premonomials = MLJTransforms.premonomials(features, model.degree, kind_of_selection)
-    new_features = Tuple(Symbol(join(premon, "_")) for premon in premonomials)
+    new_features = new_names(all_features, premonomials)
     materializer = Tables.materializer(X)
     columns = Tables.Columns(X)
     table_addendum =
@@ -128,6 +129,12 @@ This `Static` transformer generates new features comprised of monomials in exist
 features that have `Continuous` or `Count` scitype, up to some specified degree. A
 restricted set of features may be specified, and one may elect to generate only
 interaction monomials (no feature appearing with degree higher than one).
+
+Names for the new monomial features are created by concatenating feature names using an
+underscore separator. For example, the quadratic monomial that multiplies feature `:x` and
+feature `:y` will have the name `:x_y`. Where this results in name conflicts, original
+feature names get a "!" suffix. For example, if `:x_y` is already a feature name, then the
+quadratic monomial just referenced gets the name `:x!_:y!` instead.
 
 In MLJ or MLJBase, you can transform features `X` with the single call
 
