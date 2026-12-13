@@ -232,13 +232,23 @@ function generic_transform(
                 push!(new_feat_names, feat_name)
             else
                 level2vector = mapping_per_feat_level[feat_name]
-                new_multi_col = map(x -> get(level2vector, x, x), col)
-                new_multi_col = [col for col in eachrow(hcat(new_multi_col...))]
-                push!(new_cols, new_multi_col...)
+                level_vector = first(values(level2vector))
+                width = length(level_vector)
+                T = eltype(level_vector)
+                missing_vector = Vector{Union{Missing, T}}(missing, width)
+                vectors = map(col) do x
+                    get(level2vector, x, ismissing(x) ? missing_vector : x)
+                end
+                encoded = if isempty(vectors)
+                    Matrix{T}(undef, width, 0)
+                else
+                    cat(vectors...; dims = 2)
+                end
+                append!(new_cols, eachrow(encoded))
 
                 feat_names_with_inds = generate_new_feat_names(
                     feat_name,
-                    length(first(mapping_per_feat_level[feat_name])[2]),
+                    width,
                     (custom_levels === nothing) ?
                         keys(mapping_per_feat_level[feat_name]) : custom_levels,
                     feat_names;
