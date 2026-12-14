@@ -34,6 +34,43 @@ using MLJTransforms: cardinality_reducer_fit, cardinality_reducer_transform
 end
 
 
+@testset "Collision with a level not observed in the training rows" begin
+    # "Other" is a level of the feature but is absent from the rows used for fitting:
+    city = categorical(["Pune", "Pune", "Pune", "Surat", "Surat", "Surat", "Rajkot", "Other"])
+    X = (city = city,)
+    @test_throws MLJTransforms.COLLISION_NEW_VAL("Other") cardinality_reducer_fit(
+        (city = city[1:7],);
+        min_frequency = 2,
+    )
+    mach = machine(CardinalityReducer(min_frequency = 2), X)
+    @test_logs (:error, r"Problem fitting") match_mode=:any begin
+        @test_throws ArgumentError fit!(mach, rows = 1:7, verbosity = 0)
+    end
+
+    # Same for `Char` and `Number` features with user-specified labels:
+    letters = categorical(['A', 'A', 'B', 'C', 'X'])
+    @test_throws MLJTransforms.COLLISION_NEW_VAL('X') cardinality_reducer_fit(
+        (letters = letters[1:4],);
+        min_frequency = 2,
+        label_for_infrequent = Dict(AbstractString => "Other", Char => 'X'),
+    )
+    numbers = categorical([1, 1, 2, 3, -90])
+    @test_throws MLJTransforms.COLLISION_NEW_VAL(-90) cardinality_reducer_fit(
+        (numbers = numbers[1:4],);
+        min_frequency = 2,
+        label_for_infrequent = Dict(AbstractString => "Other", Char => 'O', Number => -90),
+    )
+
+    # Without a collision, unobserved levels are still left as they are:
+    city2 = categorical(["Pune", "Pune", "Pune", "Surat", "Surat", "Surat", "Rajkot", "Vapi"])
+    cache = cardinality_reducer_fit((city = city2[1:7],); min_frequency = 2)
+    @test cache.new_cat_given_col_val[:city] == Dict("Rajkot" => "Other")
+    X_tr = cardinality_reducer_transform((city = city2,), cache)
+    @test unwrap.(X_tr.city) ==
+          ["Pune", "Pune", "Pune", "Surat", "Surat", "Surat", "Other", "Vapi"]
+end
+
+
 @testset "Default for Numbers Set Correctly" begin
     X = generate_high_cardinality_table(1000)
     cache = cardinality_reducer_fit(X; min_frequency = 0.2)
