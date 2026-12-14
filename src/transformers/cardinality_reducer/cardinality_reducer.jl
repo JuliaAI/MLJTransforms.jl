@@ -65,9 +65,12 @@ function cardinality_reducer_fit(
             end
         end
 
-        # Check no collision between keys(label_for_infrequent) and keys(val_to_freq)
+        # Check no collision between values(label_for_infrequent) and the levels of the
+        # column. We check all levels, not just those observed in the training rows, as
+        # an unobserved level (e.g., one only present in a test fold) would otherwise be
+        # silently merged with the infrequent levels:
         for value in values(label_for_infrequent)
-            if value in keys(val_to_freq)
+            if value in feat_levels
                 throw(ArgumentError(COLLISION_NEW_VAL(value)))
             end
         end
