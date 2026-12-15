@@ -30,6 +30,7 @@ end
 function MMI.fit(transformer::OneHotEncoder, verbosity::Int, X)
 
     all_features = Tables.schema(X).names # a tuple not vector
+    reserved_names = Set(all_features)
 
     if isempty(transformer.features)
         specified_features = collect(all_features)
@@ -69,7 +70,8 @@ function MMI.fit(transformer::OneHotEncoder, verbosity::Int, X)
             end
             for level in levels[1:end-shift]
                 ref = MMI.int(level)
-                name = compound_label(all_features, ftr, level)
+                name = compound_label(reserved_names, ftr, level)
+                push!(reserved_names, name)
                 push!(ref_name_pairs_given_feature[ftr], ref => name)
             end
         end

@@ -199,6 +199,8 @@ function generic_transform(
     ensure_categorical = false,
 )
     feat_names = Tables.schema(X).names
+    # Reserve input names as well as names generated for earlier features.
+    reserved_names = single_feat ? nothing : Set(feat_names)
     new_feat_names = Symbol[]
     new_cols = []
     for feat_name in feat_names
@@ -241,9 +243,10 @@ function generic_transform(
                     length(first(mapping_per_feat_level[feat_name])[2]),
                     (custom_levels === nothing) ?
                         keys(mapping_per_feat_level[feat_name]) : custom_levels,
-                    feat_names;
+                    reserved_names;
                     use_levelnames = use_levelnames,
                 )
+                union!(reserved_names, feat_names_with_inds)
                 push!(new_feat_names, feat_names_with_inds...)
             end
         else

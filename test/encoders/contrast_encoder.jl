@@ -73,6 +73,23 @@ X = (name   = categorical(["Ben", "John", "Mary", "John"]),
 
 end
 
+@testset "Distinct contrast names across features" begin
+    X = (
+        a = categorical(["b_x", "c", "c"]),
+        a_b = categorical(["x", "y", "x"]),
+        a_b__x = [2, 4, 6],
+    )
+    encoder = ContrastEncoder()
+    fitresult, _, _ = MLJBase.fit(encoder, 0, X)
+    Xt = MLJBase.transform(encoder, fitresult, X)
+
+    # The first candidate is already generated and the next is an input column.
+    @test keys(Xt) == (:a_b_x, :a_b___x, :a_b__x)
+    @test Xt.a_b_x == [1, 0, 0]
+    @test Xt.a_b___x == [1, 0, 1]
+    @test Xt.a_b__x == X.a_b__x
+end
+
 @testset "Dummy Coding Tests" begin
     for k in 2:5  # Testing for various numbers of levels
         contrast_matrix = get_dummy_contrast(k)
