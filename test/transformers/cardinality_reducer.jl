@@ -317,3 +317,22 @@ end
 
 # Look into MLJModelInterfaceTest
 # Add tests to ensure categorical feature properties are as expected
+
+@testset "CardinalityReducer accepts concrete custom label types" begin
+    for (a, b, key, label) in (("a", "b", AbstractString, "rare"), ('a', 'b', Char, 'R'))
+        X = (
+            selected = categorical([a, b, missing, a]),
+            other = categorical([a, a, b, b]),
+        )
+        encoder = CardinalityReducer(
+            features = [:selected],
+            ignore = false,
+            min_frequency = 2,
+            label_for_infrequent = Dict(key => label),
+        )
+        mach = fit!(machine(encoder, X); verbosity = 0)
+        result = MLJBase.transform(mach, X)
+        @test isequal(unwrap.(result.selected), [a, label, missing, a])
+        @test isequal(result.other, X.other)
+    end
+end

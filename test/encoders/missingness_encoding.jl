@@ -213,3 +213,21 @@ end
         end
     end
 end
+
+@testset "MissingnessEncoder accepts concrete custom label types" begin
+    for (a, b, key, label) in (("a", "b", AbstractString, "NA"), ('a', 'b', Char, '?'))
+        X = (
+            selected = categorical([a, missing, b, a]),
+            other = categorical([a, b, b, missing]),
+        )
+        encoder = MissingnessEncoder(
+            features = :selected,
+            ignore = false,
+            label_for_missing = Dict(key => label),
+        )
+        mach = fit!(machine(encoder, X); verbosity = 0)
+        result = MLJBase.transform(mach, X)
+        @test unwrap.(result.selected) == [a, label, b, a]
+        @test isequal(result.other, X.other)
+    end
+end
