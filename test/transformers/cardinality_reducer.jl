@@ -314,6 +314,35 @@ end
     @test all(ismissing, MLJBase.transform(mach_all_missing, X_all_missing).color)
 end
 
+@testset "Numeric label for infrequent levels that the column type cannot hold" begin
+    # `minimum(levels) - 1 == -1` cannot be stored as `Bool`, nor as an unsigned integer
+    # when the lowest level is `0`, so the raw type of the column is widened:
+    X = (
+        code = categorical(UInt8[0, 1, 1, 1, 2, 2, 2]),
+        flag = categorical([true, true, true, true, false, true, true]),
+        shifted = categorical(UInt8[5, 6, 6, 6, 7, 7, 7]),
+        frequent = categorical(UInt8[0, 0, 0, 1, 1, 1, 1]),
+    )
+    mach = fit!(machine(CardinalityReducer(min_frequency = 3), X); verbosity = 0)
+    new_cat_given_col_val = fitted_params(mach).new_cat_given_col_val
+    @test new_cat_given_col_val[:code] == Dict{UInt8, Int}(0x00 => -1)
+    @test new_cat_given_col_val[:flag] == Dict{Bool, Int}(false => -1)
+    # the column type is kept when it can hold the new level:
+    @test new_cat_given_col_val[:shifted] == Dict{UInt8, UInt8}(0x05 => 0x04)
+    # nothing to replace, so nothing to widen:
+    @test new_cat_given_col_val[:frequent] == Dict{UInt8, UInt8}()
+
+    Xnew = MLJBase.transform(mach, X)
+    @test unwrap.(Xnew.code) == [-1, 1, 1, 1, 2, 2, 2]
+    @test eltype(rawlevels(Xnew.code)) == Int
+    @test unwrap.(Xnew.flag) == [1, 1, 1, 1, -1, 1, 1]
+    @test eltype(rawlevels(Xnew.flag)) == Int
+    @test unwrap.(Xnew.shifted) == UInt8[4, 6, 6, 6, 7, 7, 7]
+    @test eltype(rawlevels(Xnew.shifted)) == UInt8
+    @test isequal(Xnew.frequent, X.frequent)
+    @test all(s -> s <: Multiclass, schema(Xnew).scitypes)
+end
+
 
 # Look into MLJModelInterfaceTest
 # Add tests to ensure categorical feature properties are as expected

@@ -18,6 +18,8 @@ types that are in `Char`, `AbstractString`, and `Number`.
     signifies the new level to map into given a column raw super type. By default, if the raw type of the column subtypes `AbstractString`
     then missing values will be replaced with `"missing"` and if the raw type subtypes `Char` then the new value is `'m'`
     and if the raw type subtypes `Number` then the new value is the lowest value in the column - 1.
+    If the raw type of the column cannot hold the new value exactly (e.g., `-1` for a `Bool` or
+    unsigned integer column), the raw type of the transformed column is widened accordingly.
 
 # Returns as a named-tuple
 
@@ -73,19 +75,21 @@ function missingness_encoder_fit(
             end
         end
 
-        # Nonmissing levels remain as is
-        label_for_missing_given_feature = Dict{Missing, col_type}()
-
-        # Missing levels are mapped
-        if elgrandtype in keys(label_for_missing)
-            label_for_missing_given_feature[missing] = label_for_missing[elgrandtype]
+        # Missing levels are mapped (nonmissing levels remain as is)
+        new_level = if elgrandtype in keys(label_for_missing)
+            label_for_missing[elgrandtype]
         elseif elgrandtype == Number
-            label_for_missing_given_feature[missing] = minimum(feat_levels) - 1
+            minimum(feat_levels) - 1
         else
             throw(ArgumentError(UNSPECIFIED_COL_TYPE_ME(col_type, label_for_missing)))
         end
 
-        return label_for_missing_given_feature::Dict{Missing, col_type}
+        # The raw type of the column may need to be widened to hold the new level (e.g.,
+        # `-1` for a `Bool` or unsigned integer column):
+        T = new_level_type(col_type, new_level)
+        label_for_missing_given_feature = Dict{Missing, T}(missing => new_level)
+
+        return label_for_missing_given_feature
     end
 
     # 2. Pass it to generic_fit
