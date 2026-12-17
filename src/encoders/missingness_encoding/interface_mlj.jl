@@ -3,12 +3,12 @@
 # 1. Interface Struct
 mutable struct MissingnessEncoder{
     T <: Type,
-    A <: Any,
+    V,
 } <: Unsupervised
-    features::A
+    features
     ignore::Bool
     ordered_factor::Bool
-    label_for_missing::Dict{T, A}
+    label_for_missing::Dict{T, V}
 end;
 
 # 2. Constructor
