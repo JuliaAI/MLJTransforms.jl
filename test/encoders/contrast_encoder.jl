@@ -372,6 +372,54 @@ end
 end
 
 
+@testset "Propagate missing across contrast columns" begin
+    colors = ["red", "green", "blue"]
+    mixed = (
+        color = categorical(["blue", missing, "red", "green"]; levels = reverse(colors)),
+        id = [4, 5, 6, 7],
+    )
+    for observations in (["red", "blue"], ["red", missing, "blue"])
+        train = (color = categorical(observations; levels = colors),
+                 id = 1:length(observations))
+        mach = fit!(machine(ContrastEncoder(mode = :sum), train); verbosity = 0)
+        result = MLJBase.transform(mach, mixed)
+        @test isequal(result, (color_red = [-1.0, missing, 1.0, 0.0],
+                               color_green = [-1.0, missing, 0.0, 1.0], id = mixed.id))
+        only_missing = (color = mixed.color[[2]], id = [5])
+        missing_result = MLJBase.transform(mach, only_missing)
+        @test isequal(missing_result, (color_red = [missing], color_green = [missing],
+                                       id = [5]))
+        for output in (result, missing_result)
+            @test eltype(output.color_red) === Union{Missing, Float64}
+            @test eltype(output.color_green) === Union{Missing, Float64}
+        end
+
+        empty_result = MLJBase.transform(mach, (color = mixed.color[1:0], id = Int[]))
+        @test keys(empty_result) == (:color_red, :color_green, :id)
+        @test all(isempty, empty_result)
+        @test map(eltype, values(empty_result)) == (Float64, Float64, Int)
+
+        novel = (color = categorical(["red", missing]; levels = ["red", "purple"]),
+                 id = [4, 5])
+        @test_throws r"novel levels for the column color: .*purple" begin
+            MLJBase.transform(mach, novel)
+        end
+    end
+
+    binary = (flag = categorical(["off", missing, "on"]; levels = ["on", "off"]),)
+    encoder = ContrastEncoder(
+        mode = :contrast, buildmatrix = (_, k) -> reshape(Float32[1, -1], k, 1),
+    )
+    mach = fit!(machine(encoder, binary); verbosity = 0)
+    complete = MLJBase.transform(mach, (flag = binary.flag[[1, 3]],))
+    @test complete == (flag_on = Float32[-1, 1],)
+    @test eltype(complete.flag_on) === Float32
+    only_missing = Tables.table(reshape(binary.flag[[2]], :, 1); header = [:flag])
+    result = Tables.columntable(MLJBase.transform(mach, only_missing))
+    @test isequal(result, (flag_on = [missing],))
+    @test eltype(result.flag_on) === Union{Missing, Float32}
+end
+
 @testset "Test Contrast Encoder Output Types" begin
     X = (
         name   = categorical(["Ben", "John", "Mary", "John"]),
