@@ -9,8 +9,8 @@ const X_doc_mlj = """
    check scitypes.
 """
 const features_doc = """
-- features=[]: A list of names of categorical features given as symbols to exclude or in
-  clude from encoding, according to the value of `ignore`, or a single symbol (which is
+- `features=[]`: A list of names of categorical features given as symbols to exclude or
+  include from encoding, according to the value of `ignore`, or a single symbol (which is
   treated as a vector with one symbol), or a callable that returns true for features to be
   included/excluded.
 """
