@@ -30,6 +30,7 @@ end
 function MMI.fit(transformer::OneHotEncoder, verbosity::Int, X)
 
     all_features = Tables.schema(X).names # a tuple not vector
+    reserved_names = Set(all_features)
 
     if isempty(transformer.features)
         specified_features = collect(all_features)
@@ -69,7 +70,8 @@ function MMI.fit(transformer::OneHotEncoder, verbosity::Int, X)
             end
             for level in levels[1:end-shift]
                 ref = MMI.int(level)
-                name = compound_label(all_features, ftr, level)
+                name = compound_label(reserved_names, ftr, level)
+                push!(reserved_names, name)
                 push!(ref_name_pairs_given_feature[ftr], ref => name)
             end
         end
@@ -135,15 +137,24 @@ function MMI.transform(transformer::OneHotEncoder, fitresult, X)
     for ftr in features
         col = MMI.selectcols(X, ftr)
         if ftr in features_to_be_transformed
-            Set(fitresult.fitted_levels_given_feature[ftr]) ==
-                Set(levels(col)) ||
+            fitted_levels = fitresult.fitted_levels_given_feature[ftr]
+            Set(fitted_levels) == Set(levels(col)) ||
             error("Found category level mismatch in feature `$(ftr)`. "*
             "Consider using `levels!` to ensure fitted and transforming "*
             "features have the same category levels.")
             append!(new_features, last.(d[ftr]))
             pairs = d[ftr]
-            refs = first.(pairs)
             names = last.(pairs)
+            # The stored refs index the pool seen in `fit`. `col` may list the
+            # same levels in a different order, so look up the ref of each
+            # fitted level in the pool of `col`:
+            level_given_fitted_ref =
+                Dict(MMI.int(level) => unwrap(level) for level in fitted_levels)
+            ref_given_level =
+                Dict(unwrap(level) => MMI.int(level) for level in levels(col))
+            refs = map(first.(pairs)) do ref
+                ismissing(ref) ? missing : ref_given_level[level_given_fitted_ref[ref]]
+            end
             cols_to_add = map(refs) do ref
                 if ismissing(ref) missing
                 else float.(hot(col, ref))

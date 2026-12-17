@@ -1,4 +1,22 @@
 
+@testset "Distinct one-hot names across features" begin
+    X = (
+        a = categorical(["b__x", "c", "c"]),
+        a__b = categorical(["x", "y", "x"]),
+        a__b__x_ = [2.0, 4.0, 6.0],
+    )
+    for encoder in (OneHotEncoder(), ContinuousEncoder())
+        fitresult, _, report = MLJBase.fit(encoder, 0, X)
+        expected = [:a__b__x, :a__c, :a__b__x__, :a__b__y, :a__b__x_]
+        @test report.new_features == expected
+        Xt = MLJBase.transform(encoder, fitresult, X)
+        @test collect(keys(Xt)) == expected
+        @test Xt.a__b__x == [1, 0, 0]
+        @test Xt.a__b__x__ == [1, 0, 1]
+        @test Xt.a__b__x_ == X.a__b__x_
+    end
+end
+
 @testset "One-Hot" begin
     X = (name   = categorical(["Ben", "John", "Mary", "John"], ordered=true),
          height = [1.85, 1.67, 1.5, 1.67],
@@ -148,4 +166,55 @@
     @test Xt.name__John[2:end] == Union{Missing, Float64}[1.0, 0.0, 1.0]
     @test Xt.name__Mary[2:end] == Union{Missing, Float64}[0.0, 1.0, 0.0]
 
+end
+
+@testset "One-Hot: same levels in a different order" begin
+    # `transform` should match levels by value, not by their position in the pool
+    X = (name = categorical(["Ben", "John", "Mary", "John"]),
+         grade = categorical(["low", "high", "medium", "low"], ordered=true),
+         age = [23, 23, 14, 23])
+    Xnew = (name = categorical(["Ben", "John", "Mary", "John"],
+                               levels=["Mary", "Ben", "John"]),
+            grade = categorical(["low", "high", "medium", "low"],
+                                levels=["low", "medium", "high"], ordered=true),
+            age = X.age)
+    @test levels(Xnew.name) != levels(X.name)
+    @test levels(Xnew.grade) != levels(X.grade)
+
+    for drop_last in (false, true)
+        t = OneHotEncoder(; drop_last)
+        f, = MLJBase.fit(t, 0, X)
+        Xt = MLJBase.transform(t, f, X)
+        Xtnew = MLJBase.transform(t, f, Xnew)
+        @test Xtnew == Xt
+        @test Xtnew.name__Ben == [1.0, 0.0, 0.0, 0.0]
+        @test Xtnew.name__John == [0.0, 1.0, 0.0, 1.0]
+        @test Xtnew.grade__high == [0.0, 1.0, 0.0, 0.0]
+        @test Xtnew.grade__low == [1.0, 0.0, 0.0, 1.0]
+    end
+
+    # levels added with `levels!` in a non-sorted order (data missing a level):
+    t = OneHotEncoder()
+    f, = MLJBase.fit(t, 0, X)
+    Xprod = (name = categorical(["John", "John"]), grade = X.grade[1:2], age = [30, 40])
+    @test_throws Exception MLJBase.transform(t, f, Xprod)
+    levels!(Xprod.name, ["Mary", "John", "Ben"])
+    Xtprod = MLJBase.transform(t, f, Xprod)
+    @test Xtprod.name__Ben == [0.0, 0.0]
+    @test Xtprod.name__John == [1.0, 1.0]
+    @test Xtprod.name__Mary == [0.0, 0.0]
+
+    # with missing values:
+    Xm = (name = categorical(["Ben", missing, "Mary"]),)
+    Xmnew = (name = categorical(["Ben", missing, "Mary"], levels=["Mary", "Ben"]),)
+    f, = MLJBase.fit(t, 0, Xm)
+    Xtm = MLJBase.transform(t, f, Xmnew)
+    @test isequal(Xtm.name__Ben, [1.0, missing, 0.0])
+    @test isequal(Xtm.name__Mary, [0.0, missing, 1.0])
+
+    # `ContinuousEncoder` goes through `OneHotEncoder`:
+    t = ContinuousEncoder(one_hot_ordered_factors=true)
+    f, = MLJBase.fit(t, 0, X)
+    @test MLJBase.transform(t, f, Xnew) == MLJBase.transform(t, f, X)
+    @test MLJBase.transform(t, f, Xnew).name__Mary == [0.0, 0.0, 1.0, 0.0]
 end

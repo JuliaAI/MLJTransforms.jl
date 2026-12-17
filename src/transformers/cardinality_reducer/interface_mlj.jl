@@ -4,13 +4,13 @@
 mutable struct CardinalityReducer{
     R <: Real,
     T <: Type,
-    A <: Any,
+    V,
 } <: Unsupervised
-    features::A
+    features
     ignore::Bool
     ordered_factor::Bool
     min_frequency::R
-    label_for_infrequent::Dict{T, A}
+    label_for_infrequent::Dict{T, V}
 end;
 
 # 2. Constructor

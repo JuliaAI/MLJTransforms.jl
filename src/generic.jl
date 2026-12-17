@@ -199,6 +199,8 @@ function generic_transform(
     ensure_categorical = false,
 )
     feat_names = Tables.schema(X).names
+    # Reserve input names as well as names generated for earlier features.
+    reserved_names = single_feat ? nothing : Set(feat_names)
     new_feat_names = Symbol[]
     new_cols = []
     for feat_name in feat_names
@@ -232,18 +234,22 @@ function generic_transform(
                 push!(new_feat_names, feat_name)
             else
                 level2vector = mapping_per_feat_level[feat_name]
-                new_multi_col = map(x -> get(level2vector, x, x), col)
-                new_multi_col = [col for col in eachrow(hcat(new_multi_col...))]
-                push!(new_cols, new_multi_col...)
+                level_vector = first(values(level2vector))
+                width, T = length(level_vector), eltype(level_vector)
+                missing_vector = Vector{Union{Missing, T}}(missing, width)
+                vectors = map(x -> get(level2vector, x, ismissing(x) ? missing_vector : x), col)
+                encoded = isempty(vectors) ? Matrix{T}(undef, width, 0) : reduce(hcat, vectors)
+                append!(new_cols, eachrow(encoded))
 
                 feat_names_with_inds = generate_new_feat_names(
                     feat_name,
-                    length(first(mapping_per_feat_level[feat_name])[2]),
+                    width,
                     (custom_levels === nothing) ?
                         keys(mapping_per_feat_level[feat_name]) : custom_levels,
-                    feat_names;
+                    reserved_names;
                     use_levelnames = use_levelnames,
                 )
+                union!(reserved_names, feat_names_with_inds)
                 push!(new_feat_names, feat_names_with_inds...)
             end
         else

@@ -172,6 +172,16 @@ function target_encoder_fit(
             # Get the targets of an example that belong to this level
             targets_for_level = y[col.==level]
 
+            # A level with no rows (e.g. it is in the pool but not in the training rows)
+            # carries no information about the target, so it gets the prior statistic.
+            # This is also the λ = 0 limit of the shrinkage formula.
+            if isempty(targets_for_level)
+                y_stat_given_feat_level_for_col[level] =
+                    task == "Regression" ? y_mean :
+                    !is_multiclass ? y_prior : copy(y_priors)
+                continue
+            end
+
             # Compute λ for mixing
             m_level =
                 m == :auto ? compute_m_auto(task, targets_for_level; y_var = y_var) : m
