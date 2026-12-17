@@ -83,6 +83,60 @@ end
     end
 end
 
+@testset "Levels without training rows are encoded with the prior" begin
+    # "c" is in the pool of A but has no rows in the training data
+    X = (A = categorical(["a", "a", "b", "b", "c", "c"])[1:4],)
+    @test rawlevels(X.A) == ["a", "b", "c"]
+
+    # regression
+    y = [1.0, 2.0, 3.0, 4.0]
+    for m in (0, 2, :auto, Inf)
+        stats = target_encoder_fit(X, y; m = m)[:y_stat_given_feat_level][:A]
+        @test stats["c"] == mean(y)
+        @test all(isfinite, values(stats))
+    end
+    stats = target_encoder_fit(X, y; lambda = 0.5)[:y_stat_given_feat_level][:A]
+    @test stats["c"] == mean(y)
+    @test stats["a"] ≈ 0.5 * 1.5 + 0.5 * mean(y)
+
+    # binary classification (frequency of the first class)
+    y = categorical(["yes", "no", "yes", "no"])
+    for m in (0, 2, Inf)
+        stats = target_encoder_fit(X, y; m = m)[:y_stat_given_feat_level][:A]
+        @test stats["c"] == mean(y .== "no")
+        @test all(isfinite, values(stats))
+    end
+
+    # multiclass classification (frequency of each class)
+    y = categorical(["a", "b", "c", "a"])
+    for m in (0, 2, Inf)
+        stats = target_encoder_fit(X, y; m = m)[:y_stat_given_feat_level][:A]
+        @test stats["c"] == [0.5, 0.25, 0.25]
+        @test all(v -> all(isfinite, v), values(stats))
+    end
+
+    # levels without rows don't share the same prior vector
+    X2 = (A = X.A, B = categorical(["u", "u", "u", "u", "v"])[1:4])
+    stats = target_encoder_fit(X2, y)[:y_stat_given_feat_level]
+    @test stats[:A]["c"] == stats[:B]["v"]
+    @test stats[:A]["c"] !== stats[:B]["v"]
+
+    # through a machine trained on a subset of rows
+    Xfull = (A = categorical(["a", "a", "b", "b", "c", "c"]), x = collect(1.0:6.0))
+    yfull = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+    mach = fit!(machine(TargetEncoder(m = 2), Xfull, yfull), rows = 1:4, verbosity = 0)
+    Xt = MLJBase.transform(mach, Xfull)
+    @test Xt.A ≈ [2.0, 2.0, 3.0, 3.0, 2.5, 2.5]
+    @test Xt.x == Xfull.x
+
+    yfull = categorical(["a", "b", "c", "a", "b", "c"])
+    mach = fit!(machine(TargetEncoder(), Xfull, yfull), rows = 1:4, verbosity = 0)
+    Xt = MLJBase.transform(mach, Xfull)
+    @test Xt.A_a ≈ [0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
+    @test Xt.A_b ≈ [0.5, 0.5, 0.0, 0.0, 0.25, 0.25]
+    @test Xt.A_c ≈ [0.0, 0.0, 0.5, 0.5, 0.25, 0.25]
+end
+
 @testset "Fit for binary classification dataset" begin
     # Test consistency of output
     results = []
