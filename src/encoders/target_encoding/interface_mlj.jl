@@ -168,7 +168,9 @@ The fields of `fitted_params(mach)` are:
 
 - `y_statistic_given_feat_level`: A dictionary with the necessary statistics to encode
   each categorical feature. It maps each level in each categorical feature to a statistic
-  computed over the target.
+  computed over the target. A level that is in the pool of a feature but does not occur in
+  the training rows is mapped to the prior statistic (the mean of the target for
+  regression, or the overall class frequencies for classification).
 
 # Report
 
