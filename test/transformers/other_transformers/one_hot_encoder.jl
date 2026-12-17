@@ -1,4 +1,22 @@
 
+@testset "Distinct one-hot names across features" begin
+    X = (
+        a = categorical(["b__x", "c", "c"]),
+        a__b = categorical(["x", "y", "x"]),
+        a__b__x_ = [2.0, 4.0, 6.0],
+    )
+    for encoder in (OneHotEncoder(), ContinuousEncoder())
+        fitresult, _, report = MLJBase.fit(encoder, 0, X)
+        expected = [:a__b__x, :a__c, :a__b__x__, :a__b__y, :a__b__x_]
+        @test report.new_features == expected
+        Xt = MLJBase.transform(encoder, fitresult, X)
+        @test collect(keys(Xt)) == expected
+        @test Xt.a__b__x == [1, 0, 0]
+        @test Xt.a__b__x__ == [1, 0, 1]
+        @test Xt.a__b__x_ == X.a__b__x_
+    end
+end
+
 @testset "One-Hot" begin
     X = (name   = categorical(["Ben", "John", "Mary", "John"], ordered=true),
          height = [1.85, 1.67, 1.5, 1.67],
