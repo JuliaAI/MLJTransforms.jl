@@ -1,5 +1,60 @@
 # add utility functions here
 
+"""
+    new_level_type(col_type, new_level)
+
+*Private method.*
+
+Return the raw type to use for a categorical feature with raw type `col_type` once the new
+level `new_level` is added to it. This is `col_type` itself when `new_level` can be
+converted to `col_type` exactly, and the promotion of `col_type` and `typeof(new_level)`
+otherwise. For example, a `Bool` feature, or an unsigned integer feature with lowest level
+`0`, cannot hold the default numeric label `minimum(levels) - 1 == -1`, so the raw type is
+widened to `Int`.
+
+"""
+# Does the integer type `T` have bounds (`typemin`/`typemax`)? `BigInt` does not.
+has_bounds(::Type{<:Integer}) = true
+has_bounds(::Type{BigInt}) = false
+
+in_bounds(::Type{T}, x::Real) where {T<:Integer} =
+    has_bounds(T) ? typemin(T) <= x <= typemax(T) : true
+
+# Can `x` be represented exactly by values of type `T`?
+fits_exactly(::Type{T}, x) where {T} = x isa T
+fits_exactly(::Type{T}, x::CategoricalValue) where {T} = fits_exactly(T, unwrap(x))
+fits_exactly(::Type{<:AbstractString}, ::AbstractString) = true
+
+# integer types
+fits_exactly(::Type{T}, x::Integer) where {T<:Integer} = in_bounds(T, x)
+function fits_exactly(::Type{T}, x::Real) where {T<:Integer}
+    isinteger(x) && in_bounds(T, x) || return false
+    has_bounds(T) && return isequal(convert(T, x), x)
+    # `BigInt(-0.0) == 0`, which is not `isequal` to `-0.0`:
+    return !(iszero(x) && signbit(x))
+end
+
+# floating-point types
+fits_exactly(::Type{T}, x::Real) where {T<:AbstractFloat} = isequal(convert(T, x), x)
+
+# rational types
+function fits_exactly(::Type{Rational{P}}, x::Real) where {P<:Integer}
+    isnan(x) && return false
+    isinf(x) && return true
+    r = Rational{BigInt}(x)
+    return isequal(r, x) && in_bounds(P, numerator(r)) && in_bounds(P, denominator(r))
+end
+
+# complex labels with zero imaginary part, and complex column types
+fits_exactly(::Type{T}, x::Complex) where {T<:Real} =
+    iszero(imag(x)) && fits_exactly(T, real(x)) && isequal(real(x), x)
+fits_exactly(::Type{Complex{P}}, x::Number) where {P<:Real} =
+    fits_exactly(P, real(x)) && fits_exactly(P, imag(x))
+
+new_level_type(col_type::Type, new_level) =
+    fits_exactly(col_type, new_level) ? col_type :
+    promote_type(col_type, typeof(new_level))
+
 ERR_FEATURE_SCITYPE(feature) = ArgumentError("Column $feature's scitype is not Infinite. ")
 ERR_FEATURE_MISSING(diff) = ArgumentError(
     string(

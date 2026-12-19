@@ -183,6 +183,46 @@ end
     @test report(mach) == (encoded_features = generic_cache.encoded_features,)
 end
 
+@testset "Numeric label for missing that the column type cannot hold" begin
+    # `minimum(levels) - 1 == -1` cannot be stored as `Bool`, nor as an unsigned integer
+    # when the lowest level is `0`, so the raw type of the column is widened:
+    X = (
+        smoker = categorical([true, false, missing, true, true, false]),
+        code = categorical(Union{Missing, UInt8}[0, 2, 1, missing, 2, 0]),
+        small = categorical(Union{Missing, Int8}[-128, 3, missing, 3]),
+        shifted = categorical(Union{Missing, UInt8}[5, 7, missing, 6]),
+    )
+    mach = fit!(machine(MissingnessEncoder(), X); verbosity = 0)
+    label_given_feature = fitted_params(mach).label_for_missing_given_feature
+    @test label_given_feature[:smoker] == Dict{Missing, Int}(missing => -1)
+    @test label_given_feature[:code] == Dict{Missing, Int}(missing => -1)
+    @test label_given_feature[:small] == Dict{Missing, Int}(missing => -129)
+    # the column type is kept when it can hold the new level:
+    @test label_given_feature[:shifted] == Dict{Missing, UInt8}(missing => 0x04)
+
+    Xnew = MLJBase.transform(mach, X)
+    @test unwrap.(Xnew.smoker) == [1, 0, -1, 1, 1, 0]
+    @test eltype(rawlevels(Xnew.smoker)) == Int
+    @test unwrap.(Xnew.code) == [0, 2, 1, -1, 2, 0]
+    @test eltype(rawlevels(Xnew.code)) == Int
+    @test unwrap.(Xnew.small) == [-128, 3, -129, 3]
+    @test unwrap.(Xnew.shifted) == UInt8[5, 7, 4, 6]
+    @test eltype(rawlevels(Xnew.shifted)) == UInt8
+    @test all(s -> s <: Multiclass, schema(Xnew).scitypes)
+
+    # a user supplied numeric label is handled the same way:
+    encoder = MissingnessEncoder(label_for_missing = Dict{Type, Any}(Number => 9))
+    mach = fit!(machine(encoder, (smoker = X.smoker,)); verbosity = 0)
+    @test unwrap.(MLJBase.transform(mach, (smoker = X.smoker,)).smoker) ==
+          [1, 0, 9, 1, 1, 0]
+
+    # a numeric label that collides with an existing `Bool` level is still rejected:
+    @test_throws MLJTransforms.COLLISION_NEW_VAL_ME(1) missingness_encoder_fit(
+        (smoker = X.smoker,);
+        label_for_missing = Dict{Type, Any}(Number => 1),
+    )
+end
+
 
 
 @testset "Test Missingness Encoder Output Types" begin
