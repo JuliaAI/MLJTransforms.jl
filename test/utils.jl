@@ -69,4 +69,11 @@ true
     @test MLJTransforms.new_level_type(Int8, -129) == Int
     @test MLJTransforms.new_level_type(Int, 0.5) == Float64
     @test MLJTransforms.new_level_type(Float32, 0.1) == Float64
+    # categorical levels are treated as the values they wrap:
+    @test MLJTransforms.new_level_type(Char, categorical(["a"])[1]) == Any
+    @test MLJTransforms.new_level_type(Char, categorical(['a'])[1]) == Char
+    @test MLJTransforms.new_level_type(Int, categorical([1, 2])[1]) == Int
+    @test MLJTransforms.new_level_type(String, SubString("missing", 1, 3)) == String
+    @test MLJTransforms.new_level_type(BigInt, -0.0) == BigFloat
+    @test MLJTransforms.new_level_type(BigInt, -4.0) == BigInt
 end
