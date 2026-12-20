@@ -93,3 +93,62 @@ end
     @test_logs (:info, r"Feature a will not") MLJBase.fit(imp, 1, X)
 
 end
+
+@testset "FillImputer on categorical new data with a different pool" begin
+    # training column has three levels
+    x = categorical(["a", "b", "c", "a", "b", "a", missing])
+    imp = MLJTransforms.UnivariateFillImputer()
+    f, = MLJBase.fit(imp, 0, x)
+    filler = f.filler
+    @test filler == "a"
+
+    # new data built separately, only "a" and "b" occur, so its pool has two levels
+    xnew = categorical(["b", "a", missing, "b"])
+    @test length(levels(xnew)) == 2
+    w = MLJBase.transform(imp, f, xnew)
+    @test unwrap.(w) == ["b", "a", filler, "b"]
+    @test !any(ismissing, w)
+
+    # same pool as in fit, as before
+    xnew_same_pool = categorical(["b", "a", missing, "b"])
+    levels!(xnew_same_pool, ["a", "b", "c"])
+    @test unwrap.(MLJBase.transform(imp, f, xnew_same_pool)) == ["b", "a", filler, "b"]
+
+    # subset of the levels and no missing values: nothing to impute
+    @test unwrap.(MLJBase.transform(imp, f, categorical(["b", "a"]))) == ["b", "a"]
+
+    # new data with only missing values
+    @test unwrap.(MLJBase.transform(imp, f, categorical(Union{Missing, String}[missing, missing]))) ==
+        [filler, filler]
+
+    # a level not seen in fit is still rejected
+    @test_throws Exception MLJBase.transform(imp, f, categorical(["a", "b", "d", missing]))
+    xsup = categorical(["a", "b", missing])
+    levels!(xsup, ["a", "b", "c", "d"])
+    @test_throws Exception MLJBase.transform(imp, f, xsup)
+
+    # integer levels
+    xi = categorical([1, 2, 3, 1, 2, 1, missing])
+    fi, = MLJBase.fit(imp, 0, xi)
+    @test unwrap.(MLJBase.transform(imp, fi, categorical(Union{Missing, Int}[2, missing]))) ==
+        [2, fi.filler]
+
+    # ordered factors: a subset of the levels is fine, and the result stays ordered
+    xo = categorical(["low", "mid", "high", "low", "mid", "low", missing], ordered=true)
+    fo, = MLJBase.fit(imp, 0, xo)
+    wo = MLJBase.transform(imp, fo, categorical(["low", "mid", missing], ordered=true))
+    @test unwrap.(wo) == ["low", "mid", fo.filler]
+    @test isordered(wo)
+
+    # ordered and unordered categorical data are still not mixed
+    @test_throws Exception MLJBase.transform(imp, fo, categorical(["low", "mid", "high", missing]))
+    @test_throws Exception MLJBase.transform(imp, f, categorical(["a", "b", "c", missing], ordered=true))
+
+    # the table imputer goes through the same univariate transform
+    X = (g = x, y = [1.0, 2, 3, 4, 5, 6, 7])
+    timp = FillImputer()
+    ft, = MLJBase.fit(timp, 0, X)
+    Xt = MLJBase.transform(timp, ft, (g = xnew, y = [1.0, 2, 3, 4]))
+    @test unwrap.(Xt.g) == ["b", "a", filler, "b"]
+    @test Xt.y == [1.0, 2, 3, 4]
+end

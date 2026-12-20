@@ -55,13 +55,31 @@ function replace_missing(::Type, vnew, filler)
    return w_tight
 end
 
+# The scitype of a categorical value records how many levels its pool has, e.g.
+# `Multiclass{3}`. New data may have a pool with a different number of levels
+# (e.g. a subset of the fitted levels), which says nothing about whether the
+# filler can be imputed, so for finite data only the kind of scitype is compared.
+# Whether the levels of `vnew` were seen in `fit` is checked by `replace_missing`.
+compatible_filler(filler, vnew) = scitype(filler) <: elscitype(vnew)
+
+function compatible_filler(filler::CategoricalValue, vnew)
+    S_filler = scitype(filler)
+    S_new = nonmissing(elscitype(vnew))
+    if S_filler <: OrderedFactor
+        return S_new <: OrderedFactor
+    elseif S_filler <: Multiclass
+        return S_new <: Multiclass
+    end
+    return false
+end
+
 function MMI.transform(transformer::UnivariateFillImputer,
                            fitresult,
                            vnew)
 
     filler = fitresult.filler
 
-    scitype(filler) <: elscitype(vnew) ||
+    compatible_filler(filler, vnew) ||
     error("Attempting to impute a value of scitype $(scitype(filler)) "*
     "into a vector of incompatible elscitype, namely $(elscitype(vnew)). ")
 
