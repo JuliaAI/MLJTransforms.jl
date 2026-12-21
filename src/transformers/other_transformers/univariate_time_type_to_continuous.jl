@@ -75,6 +75,23 @@ function MMI.fit(model::UnivariateTimeTypeToContinuous, verbosity::Int, X)
             if err isa MethodError
                 @warn "`$(typeof(min_dt))` `zero_time` is not compatible with `$(eltype(X))` vector. Attempting to convert `zero_time`."
                 min_dt = convert(eltype(X), min_dt)
+                # The converted `zero_time` may no longer be compatible with
+                # `step` (e.g. a `Date` with an `Hour` step), so adjust the
+                # pair as is done when `zero_time` is not given:
+                try
+                    min_dt + step
+                catch err2
+                    if err2 isa MethodError
+                        min_dt, step, status, message =
+                            _fix_zero_time_step(min_dt, step)
+                        if status === :error
+                            throw(err2)
+                        end
+                        isempty(message) || @warn message
+                    else
+                        throw(err2)
+                    end
+                end
             else
                 throw(err)
             end
