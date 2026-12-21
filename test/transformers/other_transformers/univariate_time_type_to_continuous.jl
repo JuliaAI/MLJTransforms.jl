@@ -120,3 +120,49 @@ end
     @test MLJBase.transform(fitt(UnivariateTimeTypeToContinuous(step=Hour(1)), X2), X2) ≈
         [0.0, 1.0, 6.0]
 end
+
+@testset "zero_time converted to the data type stays compatible with step" begin
+    fitt(model, X) = (m = MLJBase.machine(model, X); MLJBase.fit!(m, verbosity=0); m)
+    fitresult(model, X) = MLJBase.fit(model, 0, X)[1]
+
+    # Date data with a DateTime zero time: fit converts the zero time to a
+    # Date, and a whole-day TimePeriod step is converted to Days, as when
+    # the zero time is given as a Date.
+    X = [Date(2020, 1, 1), Date(2020, 1, 3), Date(2020, 1, 6)]
+    model = UnivariateTimeTypeToContinuous(zero_time=DateTime(2020, 1, 1))
+    @test fitresult(model, X) == (Date(2020, 1, 1), Day(1))
+    @test MLJBase.transform(fitt(model, X), X) == [0.0, 2.0, 5.0]
+    @test MLJBase.transform(fitt(model, X), X) ==
+        MLJBase.transform(fitt(UnivariateTimeTypeToContinuous(zero_time=Date(2020, 1, 1)), X), X)
+
+    model = UnivariateTimeTypeToContinuous(zero_time=DateTime(2020, 1, 1), step=Hour(48))
+    @test fitresult(model, X) == (Date(2020, 1, 1), Day(2))
+    @test MLJBase.transform(fitt(model, X), X) == [0.0, 1.0, 2.5]
+
+    # a zero time with a time of day is converted to its date
+    model = UnivariateTimeTypeToContinuous(zero_time=DateTime(2019, 12, 31, 12), step=Hour(48))
+    @test fitresult(model, X) == (Date(2019, 12, 31), Day(2))
+    @test MLJBase.transform(fitt(model, X), X) == [0.5, 1.5, 3.0]
+
+    # a DatePeriod step needs no adjustment
+    model = UnivariateTimeTypeToContinuous(zero_time=DateTime(2020, 1, 1), step=Day(1))
+    @test fitresult(model, X) == (Date(2020, 1, 1), Day(1))
+    @test MLJBase.transform(fitt(model, X), X) == [0.0, 2.0, 5.0]
+
+    # a step that is not a whole number of days promotes the zero time to a
+    # DateTime, as when the zero time is given as a Date
+    model = UnivariateTimeTypeToContinuous(zero_time=DateTime(2020, 1, 1), step=Hour(12))
+    @test fitresult(model, X) == (DateTime(2020, 1, 1), Hour(12))
+    @test fitresult(model, X) ==
+        fitresult(UnivariateTimeTypeToContinuous(zero_time=Date(2020, 1, 1), step=Hour(12)), X)
+
+    # other conversions of zero_time are unchanged
+    Xt = [Time(1), Time(2), Time(3)]
+    @test fitresult(UnivariateTimeTypeToContinuous(zero_time=DateTime(2020, 1, 1)), Xt) ==
+        (Time(0), Hour(24))
+    Xdt = [DateTime(2020, 1, 1), DateTime(2020, 1, 3, 12), DateTime(2020, 1, 6)]
+    @test fitresult(UnivariateTimeTypeToContinuous(zero_time=Date(2020, 1, 1)), Xdt) ==
+        (DateTime(2020, 1, 1), Day(1))
+    @test MLJBase.transform(fitt(UnivariateTimeTypeToContinuous(zero_time=Date(2020, 1, 1)), Xdt), Xdt) ==
+        [0.0, 2.5, 5.0]
+end
