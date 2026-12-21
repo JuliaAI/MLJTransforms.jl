@@ -125,6 +125,9 @@ $ordered_factor_doc
   `AbstractString` then the new value is `"Other"` and if the raw type subtypes `Char`
   then the new value is `'O'` and if the raw type subtypes `Number` then the new value is
   the lowest value in the column - 1.
+  If the raw type of the column cannot hold the new value exactly (e.g., `-1` for a
+  `Bool` or unsigned integer column), the raw type of the transformed column is widened
+  accordingly.
 
 # Operations
 

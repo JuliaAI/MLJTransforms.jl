@@ -1,5 +1,30 @@
 # add utility functions here
 
+"""
+    new_level_type(col_type, new_level)
+
+*Private method.*
+
+Return the raw type to use for a categorical feature with raw type `col_type` once the new
+level `new_level` is added to it. This is `col_type` itself when `new_level` can be
+converted to `col_type` exactly, and the promotion of `col_type` and `typeof(new_level)`
+otherwise. For example, a `Bool` feature, or an unsigned integer feature with lowest level
+`0`, cannot hold the default numeric label `minimum(levels) - 1 == -1`, so the raw type is
+widened to `Int`.
+
+"""
+function new_level_type(col_type::Type, new_level)
+    new_level isa col_type && return col_type
+    converted = try
+        convert(col_type, new_level)
+    catch err
+        err isa Union{InexactError, MethodError} || rethrow()
+        return promote_type(col_type, typeof(new_level))
+    end
+    isequal(converted, new_level) && return col_type
+    return promote_type(col_type, typeof(new_level))
+end
+
 ERR_FEATURE_SCITYPE(feature) = ArgumentError("Column $feature's scitype is not Infinite. ")
 ERR_FEATURE_MISSING(diff) = ArgumentError(
     string(

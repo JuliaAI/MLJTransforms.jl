@@ -22,6 +22,8 @@ types that are in `Char`, `AbstractString`, and `Number`.
     the new level to map into given a column raw super type. By default, if the raw type of the column subtypes `AbstractString`
     then the new value is `"Other"` and if the raw type subtypes `Char` then the new value is `'O'`
     and if the raw type subtypes `Number` then the new value is the lowest value in the column - 1.
+    If the raw type of the column cannot hold the new value exactly (e.g., `-1` for a `Bool` or
+    unsigned integer column), the raw type of the transformed column is widened accordingly.
 
 # Returns as a named-tuple
 
@@ -84,25 +86,25 @@ function cardinality_reducer_fit(
             end
         end
 
-        new_cat_given_col_val = Dict{col_type, col_type}()
-        for level in feat_levels
-            if level in keys(val_to_freq)
-                if val_to_freq[level] < min_frequency
-                    if elgrandtype in keys(label_for_infrequent)
-                        new_cat_given_col_val[level] = label_for_infrequent[elgrandtype]
-                    elseif elgrandtype == Number
-                        new_cat_given_col_val[level] = minimum(feat_levels) - 1
-                    else
-                        throw(
-                            ArgumentError(
-                                UNSPECIFIED_COL_TYPE(col_type, label_for_infrequent),
-                            ),
-                        )
-                    end
-                end
-            end
+        infrequent_levels = filter(feat_levels) do level
+            level in keys(val_to_freq) && val_to_freq[level] < min_frequency
         end
-        return new_cat_given_col_val::Dict{col_type, col_type}
+        isempty(infrequent_levels) && return Dict{col_type, col_type}()
+
+        new_level = if elgrandtype in keys(label_for_infrequent)
+            label_for_infrequent[elgrandtype]
+        elseif elgrandtype == Number
+            minimum(feat_levels) - 1
+        else
+            throw(ArgumentError(UNSPECIFIED_COL_TYPE(col_type, label_for_infrequent)))
+        end
+
+        # The raw type of the column may need to be widened to hold the new level (e.g.,
+        # `-1` for a `Bool` or unsigned integer column):
+        T = new_level_type(col_type, new_level)
+        new_cat_given_col_val =
+            Dict{col_type, T}(level => new_level for level in infrequent_levels)
+        return new_cat_given_col_val
     end
 
     # 2. Pass it to generic_fit
