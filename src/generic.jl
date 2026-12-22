@@ -83,8 +83,10 @@ function generic_fit(X,
         feat_col = MMI.selectcols(X, feat_name)
         feat_type = elscitype(feat_col)
         feat_has_allowed_type =
-            feat_type <: Union{Missing, Multiclass} ||
-            (ordered_factor && feat_type <: Union{Missing, OrderedFactor})
+            feat_type != Missing && (
+                feat_type <: Union{Missing, Multiclass} ||
+                (ordered_factor && feat_type <: Union{Missing, OrderedFactor})
+            )
         if feat_has_allowed_type  # then should be encoded
             push!(encoded_features, feat_name)
             # Compute the dict using the given feature_mapper function

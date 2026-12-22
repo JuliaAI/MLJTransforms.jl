@@ -222,3 +222,40 @@ end
     # Test 3: Both should yield the same result
     @test cache1[:encoded] == cache2[:encoded]
 end
+
+@testset "All-missing (Vector{Missing}) column is ignored by generic_fit and encoders" begin
+    X = (
+        a = [1.0, 2.0, 3.0],
+        c = categorical(["x", "y", "x"]),
+        empty_col = fill(missing, 3),
+    )
+    y = [1.0, 2.0, 3.0]
+
+    for model in (
+        OrdinalEncoder(),
+        FrequencyEncoder(),
+        ContrastEncoder(),
+        MissingnessEncoder(),
+        CardinalityReducer(),
+    )
+        f, _, r = MLJBase.fit(model, 0, X)
+        @test r.encoded_features == [:c]
+        Xt = MLJBase.transform(model, f, X)
+        @test :empty_col in Tables.columnnames(Xt)
+        @test all(ismissing, Xt.empty_col)
+    end
+
+    # TargetEncoder (supervised)
+    te = TargetEncoder()
+    f, _, r = MLJBase.fit(te, 0, X, y)
+    @test r.encoded_features == [:c]
+    Xt = MLJBase.transform(te, f, X)
+    @test :empty_col in Tables.columnnames(Xt)
+    @test all(ismissing, Xt.empty_col)
+
+    # Also with ordered_factor = true
+    for model in (OrdinalEncoder(ordered_factor=true), FrequencyEncoder(ordered_factor=true))
+        f, _, r = MLJBase.fit(model, 0, X)
+        @test r.encoded_features == [:c]
+    end
+end
