@@ -152,3 +152,23 @@ end
     @test unwrap.(Xt.g) == ["b", "a", filler, "b"]
     @test Xt.y == [1.0, 2, 3, 4]
 end
+
+@testset "FillImputer and UnivariateFillImputer on all-missing (Vector{Missing}) data" begin
+    v = fill(missing, 3)
+    @test_throws ArgumentError MLJBase.fit(UnivariateFillImputer(), 0, v)
+
+    X = (a = [1.0, missing, 3.0], empty_col = fill(missing, 3))
+    imp = FillImputer()
+    f, _, _ = MLJBase.fit(imp, 0, X)
+    @test collect(keys(f.fitresult_given_feature)) == [:a]
+    Xt = MLJBase.transform(imp, f, X)
+    @test Xt.a == [1.0, 2.0, 3.0]
+    @test all(ismissing, Xt.empty_col)
+
+    imp_explicit = FillImputer(features=[:a, :empty_col])
+    f2, _, _ = @test_logs(
+        (:info, r"Feature empty_col will not be imputed .*Missing"),
+        MLJBase.fit(imp_explicit, 1, X),
+    )
+    @test collect(keys(f2.fitresult_given_feature)) == [:a]
+end

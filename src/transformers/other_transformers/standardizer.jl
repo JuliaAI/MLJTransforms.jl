@@ -124,11 +124,13 @@ function MMI.fit(transformer::Standardizer, verbosity::Int, X)
     transformer.count && push!(scitypes, Union{Missing, Count})
     AllowedScitype = Union{scitypes...}
 
+    is_allowed(T) = T != Missing && T <: AllowedScitype
+
     # determine indices of all_features to be transformed
     if transformer.features isa AbstractVector{Symbol}
         if isempty(transformer.features)
             cols_to_fit = filter!(eachindex(all_features) |> collect) do j
-                feature_scitypes[j] <: AllowedScitype
+                is_allowed(feature_scitypes[j])
             end
         else
             !issubset(transformer.features, all_features) && verbosity > -1 &&
@@ -137,9 +139,9 @@ function MMI.fit(transformer::Standardizer, verbosity::Int, X)
                 ifelse(
                     transformer.ignore,
                     !(all_features[j] in transformer.features) &&
-                        feature_scitypes[j] <: AllowedScitype,
+                        is_allowed(feature_scitypes[j]),
                     (all_features[j] in transformer.features) &&
-                        feature_scitypes[j] <: AllowedScitype
+                        is_allowed(feature_scitypes[j])
                 )
             end
         end
@@ -148,9 +150,9 @@ function MMI.fit(transformer::Standardizer, verbosity::Int, X)
             ifelse(
                 transformer.ignore,
                 !(transformer.features(all_features[j])) &&
-                    feature_scitypes[j] <: AllowedScitype,
+                    is_allowed(feature_scitypes[j]),
                 (transformer.features(all_features[j])) &&
-                    feature_scitypes[j] <: AllowedScitype
+                    is_allowed(feature_scitypes[j])
             )
         end
     end

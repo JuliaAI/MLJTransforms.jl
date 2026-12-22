@@ -59,7 +59,7 @@ function MMI.fit(transformer::OneHotEncoder, verbosity::Int, X)
         ftr = all_features[j]
         col = MMI.selectcols(X,j)
         T = col_scitypes[j]
-        if T <: allowed_scitypes && ftr in specified_features
+        if T != Missing && T <: allowed_scitypes && ftr in specified_features
             ref_name_pairs_given_feature[ftr] = Pair{<:Unsigned,Symbol}[]
             shift = transformer.drop_last ? 1 : 0
             levels = CategoricalArrays.levels(col)
