@@ -30,6 +30,7 @@ function create_backward_vector(index::Int, length::Int)
     return vec
 end
 function get_backward_diff_contrast(k)
+    k == 1 && return Matrix{Float64}(undef, 1, 0)
     return hcat([create_backward_vector(i, k) for i in 1:k-1]...)
 end
 
@@ -51,6 +52,7 @@ function create_helmert_vector(index::Int, length::Int)
     return vec
 end
 function get_helmert_contrast(k)
+    k == 1 && return Matrix{Float64}(undef, 1, 0)
     return hcat([create_helmert_vector(i, k) for i in 1:k-1]...)
 end
 
