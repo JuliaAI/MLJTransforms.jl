@@ -137,6 +137,58 @@ end
     @test Xt.A_c ≈ [0.0, 0.0, 0.5, 0.5, 0.25, 0.25]
 end
 
+@testset "Missing values in categorical features" begin
+    # A missing feature value belongs to no level, but its target still counts in the
+    # prior. "yellow" is in the pool of A but has no training rows.
+    X = (
+        A = categorical(
+            ["red", "green", missing, "blue", "red", "green"];
+            levels = ["blue", "green", "red", "yellow"],
+        ),
+        x = collect(1.0:6.0),
+    )
+    is_missing = [false, false, true, false, false, false]
+    observed(v) = collect(skipmissing(v))
+
+    @testset "regression" begin
+        y = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+        mach = fit!(machine(TargetEncoder(m = 2), X, y), verbosity = 0)
+        Xt = MLJBase.transform(mach, X)
+        @test keys(Xt) == (:A, :x)
+        @test ismissing.(Xt.A) == is_missing
+        @test observed(Xt.A) ≈ [3.25, 3.75, 11 / 3, 3.25, 3.75]
+        @test Xt.x == X.x
+        @test fitted_params(mach).y_statistic_given_feat_level[:A]["yellow"] == mean(y)
+    end
+
+    @testset "binary classification" begin
+        y = categorical(["no", "yes", "no", "no", "no", "yes"])
+        mach = fit!(machine(TargetEncoder(m = 1), X, y), verbosity = 0)
+        Xt = MLJBase.transform(mach, X)
+        @test keys(Xt) == (:A, :x)
+        @test ismissing.(Xt.A) == is_missing
+        @test observed(Xt.A) ≈ [8 / 9, 2 / 9, 5 / 6, 8 / 9, 2 / 9]
+        @test Xt.x == X.x
+        @test fitted_params(mach).y_statistic_given_feat_level[:A]["yellow"] ≈ 4 / 6
+    end
+
+    @testset "multiclass classification" begin
+        y = categorical(["a", "b", "c", "a", "b", "c"])
+        mach = fit!(machine(TargetEncoder(m = 1), X, y), verbosity = 0)
+        Xt = MLJBase.transform(mach, X)
+        @test keys(Xt) == (:A_a, :A_b, :A_c, :x)
+        for col in (:A_a, :A_b, :A_c)
+            @test ismissing.(Xt[col]) == is_missing
+        end
+        @test observed(Xt.A_a) ≈ [4 / 9, 1 / 9, 2 / 3, 4 / 9, 1 / 9]
+        @test observed(Xt.A_b) ≈ [4 / 9, 4 / 9, 1 / 6, 4 / 9, 4 / 9]
+        @test observed(Xt.A_c) ≈ [1 / 9, 4 / 9, 1 / 6, 1 / 9, 4 / 9]
+        @test Xt.x == X.x
+        @test fitted_params(mach).y_statistic_given_feat_level[:A]["yellow"] ≈
+            fill(1 / 3, 3)
+    end
+end
+
 @testset "Fit for binary classification dataset" begin
     # Test consistency of output
     results = []

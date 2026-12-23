@@ -169,8 +169,8 @@ function target_encoder_fit(
         y_stat_given_feat_level_for_col =
             Dict{eltype(feat_levels), Any}()
         for level in rawlevels(col)
-            # Get the targets of an example that belong to this level
-            targets_for_level = y[col.==level]
+            # Exclude rows with missing feature values from this level.
+            targets_for_level = y[coalesce.(col .== level, false)]
 
             # A level with no rows (e.g. it is in the pool but not in the training rows)
             # carries no information about the target, so it gets the prior statistic.
