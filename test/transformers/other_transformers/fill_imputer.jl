@@ -152,3 +152,63 @@ end
     @test unwrap.(Xt.g) == ["b", "a", filler, "b"]
     @test Xt.y == [1.0, 2, 3, 4]
 end
+
+@testset "FillImputer preserves ordering and level order for OrderedFactor" begin
+    # Training data with explicit custom level order; mode is "low"
+    xo = categorical(["low", "low", "mid", "high", missing], ordered=true)
+    levels!(xo, ["low", "mid", "high"])
+    imp = MLJTransforms.UnivariateFillImputer()
+    fo, = MLJBase.fit(imp, 0, xo)
+    @test fo.filler == "low"
+
+    # New data whose pool omits the filler ("low")
+    xnew = categorical(["mid", "high", missing], ordered=true)
+    levels!(xnew, ["mid", "high"])
+    w = MLJBase.transform(imp, fo, xnew)
+    @test unwrap.(w) == ["mid", "high", "low"]
+    @test isordered(w)
+    @test elscitype(w) == OrderedFactor{3}
+    @test unwrap.(levels(w)) == ["low", "mid", "high"]
+    # Input vector is not mutated
+    @test unwrap.(levels(xnew)) == ["mid", "high"]
+    @test isordered(xnew)
+
+    # New data with Union{Missing, ...} eltype, no actual missing values, omitting filler
+    xnew_nomiss = categorical(Union{Missing, String}["mid", "high"], ordered=true)
+    levels!(xnew_nomiss, ["mid", "high"])
+    w_nomiss = MLJBase.transform(imp, fo, xnew_nomiss)
+    @test unwrap.(w_nomiss) == ["mid", "high"]
+    @test isordered(w_nomiss)
+    @test elscitype(w_nomiss) == OrderedFactor{3}
+    @test unwrap.(levels(w_nomiss)) == ["low", "mid", "high"]
+
+    # New data with all missing values
+    xnew_allmiss = categorical(Union{Missing, String}[missing, missing], ordered=true)
+    w_allmiss = MLJBase.transform(imp, fo, xnew_allmiss)
+    @test unwrap.(w_allmiss) == ["low", "low"]
+    @test isordered(w_allmiss)
+    @test elscitype(w_allmiss) == OrderedFactor{3}
+    @test unwrap.(levels(w_allmiss)) == ["low", "mid", "high"]
+
+    # View input
+    w_view = MLJBase.transform(imp, fo, @view xnew[1:3])
+    @test unwrap.(w_view) == ["mid", "high", "low"]
+    @test isordered(w_view)
+    @test unwrap.(levels(w_view)) == ["low", "mid", "high"]
+
+    # Table-level FillImputer and downstream ContinuousEncoder pipeline
+    X_train = (grade = xo, x = [1.0, 2.0, 3.0, 4.0, 5.0])
+    X_test  = (grade = xnew, x = [1.0, 2.0, 3.0])
+    timp = FillImputer()
+    ft, = MLJBase.fit(timp, 0, X_train)
+    Xt = MLJBase.transform(timp, ft, X_test)
+    @test isordered(Xt.grade)
+    @test elscitype(Xt.grade) == OrderedFactor{3}
+    @test unwrap.(levels(Xt.grade)) == ["low", "mid", "high"]
+
+    pipe = FillImputer() |> ContinuousEncoder()
+    mach = MLJBase.fit!(MLJBase.machine(pipe, X_train), verbosity=0)
+    W_test = MLJBase.transform(mach, X_test)
+    @test elscitype(W_test.grade) == Continuous
+    @test W_test.grade == [2.0, 3.0, 1.0]
+end
