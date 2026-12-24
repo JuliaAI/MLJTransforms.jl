@@ -38,8 +38,12 @@ function replace_missing(::Type{<:Finite}, vnew, filler)
         error(ArgumentError("The `column::AbstractVector{<:Finite}`"*
                             " to be transformed must contain the same levels"*
                             " as the categorical value to be imputed"))
-   replace(vnew, missing => filler)
-
+   w = replace(vnew, missing => filler)
+   if isordered(vnew)
+       levels!(w, rawlevels(filler))
+       ordered!(w, true)
+   end
+   return w
 end
 
 function replace_missing(::Type, vnew, filler)
