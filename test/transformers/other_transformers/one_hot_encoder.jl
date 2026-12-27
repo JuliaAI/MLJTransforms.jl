@@ -218,3 +218,20 @@ end
     @test MLJBase.transform(t, f, Xnew) == MLJBase.transform(t, f, X)
     @test MLJBase.transform(t, f, Xnew).name__Mary == [0.0, 0.0, 1.0, 0.0]
 end
+
+@testset "OneHotEncoder ignores all-missing (Vector{Missing}) column" begin
+    X = (
+        a = [1.0, 2.0, 3.0],
+        c = categorical(["x", "y", "x"]),
+        empty_col = fill(missing, 3),
+    )
+    t = OneHotEncoder()
+    f, _, r = MLJBase.fit(t, 0, X)
+    @test r.features_to_be_encoded == [:c]
+    @test r.new_features == [:a, :c__x, :c__y, :empty_col]
+    Xt = MLJBase.transform(t, f, X)
+    @test Tables.columnnames(Xt) == (:a, :c__x, :c__y, :empty_col)
+    @test all(ismissing, Xt.empty_col)
+    @test Xt.c__x == [1.0, 0.0, 1.0]
+    @test Xt.c__y == [0.0, 1.0, 0.0]
+end

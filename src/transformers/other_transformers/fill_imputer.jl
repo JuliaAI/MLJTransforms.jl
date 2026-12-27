@@ -15,9 +15,11 @@ function MMI.fit(transformer::UnivariateFillImputer,
                       verbosity::Integer,
                       v)
 
-    filler(v, ::Type) = throw(ArgumentError(
+    unsupported_scitype(v) = throw(ArgumentError(
         "Imputation is not supported for vectors "*
         "of elscitype $(elscitype(v))."))
+    filler(v, ::Type) = unsupported_scitype(v)
+    filler(v, ::Type{<:Missing}) = unsupported_scitype(v)
     filler(v, ::Type{<:Union{Continuous,Missing}}) =
         transformer.continuous_fill(v)
     filler(v, ::Type{<:Union{Count,Missing}}) =
@@ -122,13 +124,15 @@ function MMI.fit(transformer::FillImputer, verbosity::Int, X)
     features_and_scitypes = zip(features, scitypes) #|> collect
 
     # now keep those features that are imputable:
-    function isimputable(ftr, T::Type)
+    function not_imputable(ftr, T::Type)
         if verbosity > 0 && !isempty(transformer.features)
             @info "Feature $ftr will not be imputed "*
             "(imputation for $T not supported). "
         end
         return false
     end
+    isimputable(ftr, T::Type) = not_imputable(ftr, T)
+    isimputable(ftr, T::Type{<:Missing}) = not_imputable(ftr, T)
     isimputable(ftr, ::Type{<:Union{Continuous,Missing}}) = true
     isimputable(ftr, ::Type{<:Union{Count,Missing}}) = true
     isimputable(ftr, ::Type{<:Union{Finite,Missing}}) = true

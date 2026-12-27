@@ -155,3 +155,19 @@
     xi = MLJBase.inverse_transform(stand, f, [-1.0,1.0,3.0, missing])
     @test isequal(xi, [0., 4., 8., missing])
 end
+@testset "Standardizer ignores all-missing (Vector{Missing}) column" begin
+    X = (a = [0.0, 2.0, 4.0], empty_col = fill(missing, 3))
+    for stand in (
+        Standardizer(),
+        Standardizer(features=[:a, :empty_col]),
+        Standardizer(features=[:c], ignore=true),
+        Standardizer(features=ftr -> true),
+        Standardizer(ordered_factor=true, count=true),
+    )
+        f, _, r = MLJBase.fit(stand, 0, X)
+        @test collect(r.features_fit) == [:a]
+        Xt = MLJBase.transform(stand, f, X)
+        @test Xt.a ≈ [-1.0, 0.0, 1.0]
+        @test all(ismissing, Xt.empty_col)
+    end
+end

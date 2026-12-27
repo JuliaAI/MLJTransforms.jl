@@ -218,6 +218,19 @@ using Combinatorics
         ))
     end
 
+    @testset "all-missing (Vector{Missing}) column is ignored" begin
+        X = (a = [1.0, 2.0, 3.0], empty_col = fill(missing, 3))
+        Xt = MLJBase.transform(PolynomialTransformer(), nothing, X)
+        @test Tables.columnnames(Xt) == (:a, :empty_col, :a_a)
+        @test Xt.a_a == [1.0, 4.0, 9.0]
+        @test all(ismissing, Xt.empty_col)
+        @test_throws MLJTransforms.ERR_FEATURE_SCITYPE(:empty_col) MLJBase.transform(
+            PolynomialTransformer(features=[:a, :empty_col]),
+            nothing,
+            X,
+        )
+    end
+
     @testset "row table types" begin
         X = (A = [1, 2, 3], B = [4, 5, 6], C = [7, 8, 9]) |> Tables.rowtable
         Xt = MLJBase.transform(PolynomialTransformer(interactions_only=true), nothing, X)
