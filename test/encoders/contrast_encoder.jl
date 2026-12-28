@@ -472,3 +472,71 @@ end
         @test last_sctype <: Count
     end
 end
+
+@testset "Single-level categorical features (k = 1)" begin
+    for f in (
+        get_dummy_contrast,
+        get_sum_contrast,
+        get_backward_diff_contrast,
+        get_forward_diff_contrast,
+        get_helmert_contrast,
+    )
+        C = f(1)
+        @test C isa Matrix{Float64}
+        @test size(C) == (1, 0)
+    end
+
+    X_nt = (
+        a = categorical(["only", "only", "only"]),
+        b = [1.0, 2.0, 3.0],
+    )
+    X_miss = (
+        a = categorical(["only", missing, "only"]),
+        b = [1.0, 2.0, 3.0],
+    )
+    X_only = (a = categorical(["only", "only"]),)
+    X_df = DataFrame(
+        a = categorical(["only", "only", "only"]),
+        b = [1.0, 2.0, 3.0],
+    )
+    X_mixed = (
+        single = categorical(["only", "only", "only"]),
+        multi = categorical(["x", "y", "z"]),
+        num = [10.0, 20.0, 30.0],
+    )
+
+    for mode in (:dummy, :sum, :backward_diff, :forward_diff, :helmert)
+        mach = fit!(machine(ContrastEncoder(mode = mode), X_nt); verbosity = 0)
+        Xt = MLJBase.transform(mach, X_nt)
+        @test Xt == (b = [1.0, 2.0, 3.0],)
+        @test isempty(fitted_params(mach).vector_given_value_given_feature[:a]["only"])
+
+        mach_miss = fit!(machine(ContrastEncoder(mode = mode), X_miss); verbosity = 0)
+        @test MLJBase.transform(mach_miss, X_miss) == (b = [1.0, 2.0, 3.0],)
+
+        mach_only = fit!(machine(ContrastEncoder(mode = mode), X_only); verbosity = 0)
+        @test MLJBase.transform(mach_only, X_only) == NamedTuple()
+
+        mach_df = fit!(machine(ContrastEncoder(mode = mode), X_df); verbosity = 0)
+        Xt_df = MLJBase.transform(mach_df, X_df)
+        @test Xt_df isa DataFrame
+        @test names(Xt_df) == ["b"]
+        @test Xt_df.b == [1.0, 2.0, 3.0]
+
+        mach_mixed = fit!(machine(ContrastEncoder(mode = mode), X_mixed); verbosity = 0)
+        Xt_mixed = MLJBase.transform(mach_mixed, X_mixed)
+        @test keys(Xt_mixed) == (:multi_x, :multi_y, :num)
+        @test Xt_mixed.num == [10.0, 20.0, 30.0]
+    end
+
+    # Vector-valued mode mixing a single-level feature and a multi-level feature
+    enc_vec = ContrastEncoder(
+        features = [:single, :multi],
+        ignore = false,
+        mode = [:helmert, :backward_diff],
+    )
+    mach_vec = fit!(machine(enc_vec, X_mixed); verbosity = 0)
+    Xt_vec = MLJBase.transform(mach_vec, X_mixed)
+    @test keys(Xt_vec) == (:multi_x, :multi_y, :num)
+    @test Xt_vec.num == [10.0, 20.0, 30.0]
+end
