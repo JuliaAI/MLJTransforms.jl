@@ -112,7 +112,8 @@ function MMI.fit(transformer::Standardizer, verbosity::Int, X)
             MMI.fit(UnivariateStandardizer(), verbosity - 1, X)[1]
         return (is_univariate=true,
                 is_invertible=true,
-                fitresult_given_feature=fitresult_given_feature),
+                fitresult_given_feature=fitresult_given_feature,
+                ordered_factor_levels=Dict{Symbol,Vector}()),
         nothing, nothing
     end
 
@@ -162,8 +163,16 @@ function MMI.fit(transformer::Standardizer, verbosity::Int, X)
 
     # fit each feature and add result to above dict
     verbosity > 1 && @info "Features standarized: "
+
+    # Record the training levels of the `OrderedFactor` features that are
+    # standardized, so that `transform` can give each level the same value
+    # even if new data lists the levels in a different order or only
+    # contains some of them:
+    ordered_factor_levels = Dict{Symbol,Vector}()
+
     for j in cols_to_fit
         col_data = if (feature_scitypes[j] <: Union{Missing, OrderedFactor})
+            ordered_factor_levels[all_features[j]] = rawlevels(selectcols(X, j))
             coerce(selectcols(X, j), Continuous, verbosity=verbosity-1)
         else
             selectcols(X, j)
@@ -177,7 +186,8 @@ function MMI.fit(transformer::Standardizer, verbosity::Int, X)
     end
 
     fitresult = (is_univariate=false, is_invertible=is_invertible,
-                 fitresult_given_feature=fitresult_given_feature)
+                 fitresult_given_feature=fitresult_given_feature,
+                 ordered_factor_levels=ordered_factor_levels)
     cache = nothing
     report = (features_fit=keys(fitresult_given_feature),)
 
@@ -185,7 +195,8 @@ function MMI.fit(transformer::Standardizer, verbosity::Int, X)
 end
 
 function MMI.fitted_params(::Standardizer, fitresult)
-    is_univariate, _, dic = fitresult
+    is_univariate = fitresult.is_univariate
+    dic = fitresult.fitresult_given_feature
     is_univariate &&
         return fitted_params(UnivariateStandardizer(), dic[:unnamed])
     features_fit = keys(dic) |> collect
@@ -207,7 +218,9 @@ end
 function _standardize(operation, fitresult, X)
 
     # `fitresult` is dict of column fitresults, keyed on feature names
-    is_univariate, _, fitresult_given_feature = fitresult
+    is_univariate = fitresult.is_univariate
+    fitresult_given_feature = fitresult.fitresult_given_feature
+    ordered_factor_levels = fitresult.ordered_factor_levels
 
     if is_univariate
         univariate_fitresult = fitresult_given_feature[:unnamed]
@@ -226,7 +239,25 @@ function _standardize(operation, fitresult, X)
     cols = map(all_features) do ftr
         ftr_data = selectcols(X, ftr)
         if ftr in features_to_be_transformed
-            col_to_transform = coerce(ftr_data, Continuous, verbosity=0)
+            if haskey(ordered_factor_levels, ftr)
+                # align a copy of the column with the levels seen in `fit`,
+                # so neither the input table nor any column it shares is mutated:
+                aligned = copy(ftr_data)
+                try
+                    levels!(aligned, ordered_factor_levels[ftr])
+                catch err
+                    err isa ArgumentError || rethrow()
+                    throw(
+                        ArgumentError(
+                            "Found category level mismatch in feature `$ftr`: " *
+                            "new data contains levels not seen in fit.",
+                        ),
+                    )
+                end
+                col_to_transform = coerce(aligned, Continuous, verbosity=0)
+            else
+                col_to_transform = coerce(ftr_data, Continuous, verbosity=0)
+            end
             operation(col_transformer,
                       fitresult_given_feature[ftr],
                       col_to_transform)
