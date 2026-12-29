@@ -131,7 +131,11 @@ In MLJ (or MLJBase) bind an instance `model` to data with
 
 Here:
 
-$X_doc_mlj
+- `X` is any table of input features (eg, a `DataFrame`). Features to be transformed
+  must have element scitype `Multiclass`, `OrderedFactor`, or a union of either with
+  `Missing`. Use `schema(X)` to check scitypes. During fitting, rows with `missing`
+  values for a feature are skipped when computing that feature's level statistics.
+  Targets from all training rows contribute to the prior.
 
 - `y` is the target, which can be any `AbstractVector` whose element scitype is
   `Continuous` or `Count` for regression problems and `Multiclass` or `OrderedFactor` for
@@ -155,10 +159,9 @@ $ordered_factor_doc
 
 # Operations
 
-- `transform(mach, Xnew)`: Apply target encoding to selected `Multiclass` or
-  `OrderedFactor` features of `Xnew` specified by hyper-parameters, and return the new
-  table.  Features that are neither `Multiclass` nor `OrderedFactor` are always left
-  unchanged.
+- `transform(mach, Xnew)`: Apply target encoding to the features selected during
+  fitting and return the resulting table. A `missing` value in an encoded feature
+  gives `missing` in each corresponding output column.
 
 # Fitted parameters
 

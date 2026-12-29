@@ -81,8 +81,7 @@ MMI.inverse_transform(transformer::UnivariateDiscretizer, result,
 # inverse transforming vectors of categorical elements:
 function MMI.inverse_transform(transformer::UnivariateDiscretizer, result,
                           wcat::AbstractVector{<:CategoricalValue})
-    w = MMI.int(wcat)
-    return [inverse_transform(transformer, result, k) for k in w]
+    return Float64[inverse_transform(transformer, result, e) for e in wcat]
 end
 
 MMI.fitted_params(::UnivariateDiscretizer, fitresult) = (

@@ -73,4 +73,100 @@
         :FavouriteNumber__7,
         :Age,
     )
+
+    @testset "OrderedFactor levels on new data" begin
+        grade = categorical(["low", "mid", "high", "low", "mid"]; ordered=true)
+        levels!(grade, ["low", "mid", "high"])
+        X = (grade=grade, score=[1.0, 2.0, 3.0, 4.0, 5.0])
+        t = ContinuousEncoder(transform_silently=true)
+        f, _, r = MLJBase.fit(t, 0, X)
+        @test f.ordered_factor_levels == Dict(:grade => ["low", "mid", "high"])
+        @test MLJBase.transform(t, f, X).grade == [1.0, 2.0, 3.0, 1.0, 2.0]
+
+        # same levels, different pool order:
+        Xnew = (
+            grade=categorical(["high", "low", "mid"]; ordered=true),
+            score=[1.0, 2.0, 3.0],
+        )
+        @test MLJBase.transform(t, f, Xnew).grade == [3.0, 1.0, 2.0]
+        # the input is not mutated:
+        @test rawlevels(Xnew.grade) == ["high", "low", "mid"]
+
+        # pool containing only some of the fitted levels:
+        Xsub = (
+            grade=categorical(["mid", "high", "mid"]; ordered=true),
+            score=[1.0, 2.0, 3.0],
+        )
+        @test rawlevels(Xsub.grade) == ["high", "mid"]
+        @test MLJBase.transform(t, f, Xsub).grade == [2.0, 3.0, 2.0]
+
+        # subset of the training rows after `droplevels!`:
+        dropped = droplevels!(grade[[2, 3, 5]])
+        @test rawlevels(dropped) == ["mid", "high"]
+        @test MLJBase.transform(t, f, (grade=dropped, score=[2.0, 3.0, 5.0])).grade ==
+            [2.0, 3.0, 2.0]
+
+        # missing values:
+        Xmiss = (
+            grade=categorical(["high", missing, "low"]; ordered=true),
+            score=[1.0, 2.0, 3.0],
+        )
+        levels!(Xmiss.grade, ["mid", "high", "low"])
+        Ymiss = MLJBase.transform(t, f, Xmiss).grade
+        @test isequal(Ymiss, [3.0, missing, 1.0])
+        @test eltype(Ymiss) == Union{Missing, Float64}
+
+        # empty column:
+        Xempty = (
+            grade=categorical(String[]; ordered=true),
+            score=Float64[],
+        )
+        Yempty = MLJBase.transform(t, f, Xempty).grade
+        @test Yempty == Float64[]
+
+        # unseen level:
+        Xunseen = (
+            grade=categorical(["low", "huge"]; ordered=true),
+            score=[1.0, 2.0],
+        )
+        @test_throws ArgumentError MLJBase.transform(t, f, Xunseen)
+
+        # views of a categorical vector:
+        parent = categorical(["low", "high", "mid", "low"]; ordered=true)
+        levels!(parent, ["mid", "high", "low"])
+        Xview = (grade=view(parent, 2:4), score=[1.0, 2.0, 3.0])
+        @test MLJBase.transform(t, f, Xview).grade == [3.0, 2.0, 1.0]
+        @test rawlevels(parent) == ["mid", "high", "low"]
+        @test parent == categorical(
+            ["low", "high", "mid", "low"]; ordered=true, levels=["mid", "high", "low"],
+        )
+
+        # DataFrame input and output:
+        df = DataFrame(
+            grade=categorical(["high", "low", "mid"]; ordered=true),
+            score=[1.0, 2.0, 3.0],
+        )
+        Ydf = MLJBase.transform(t, f, df)
+        @test Ydf isa DataFrame
+        @test Ydf.grade == [3.0, 1.0, 2.0]
+        @test rawlevels(df.grade) == ["high", "low", "mid"]
+
+        # integer-valued levels:
+        ints = categorical([3, 5, 4, 3]; ordered=true)
+        fi, = MLJBase.fit(t, 0, (g=ints,))
+        @test MLJBase.transform(t, fi, (g=ints,)).g == [1.0, 3.0, 2.0, 1.0]
+        ints_new = categorical([5, 3, 4]; ordered=true)
+        levels!(ints_new, [5, 4, 3])
+        @test MLJBase.transform(t, fi, (g=ints_new,)).g == [3.0, 1.0, 2.0]
+
+        # `one_hot_ordered_factors=true` keeps going through `OneHotEncoder`:
+        th = ContinuousEncoder(one_hot_ordered_factors=true, transform_silently=true)
+        fh, = MLJBase.fit(th, 0, X)
+        @test isempty(fh.ordered_factor_levels)
+        Yh = MLJBase.transform(th, fh, Xnew)
+        @test Yh.grade__low == [0.0, 1.0, 0.0]
+        @test Yh.grade__mid == [0.0, 0.0, 1.0]
+        @test Yh.grade__high == [1.0, 0.0, 0.0]
+        @test_throws Exception MLJBase.transform(th, fh, Xsub)
+    end
 end

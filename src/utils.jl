@@ -47,7 +47,7 @@ function actualfeatures(features, table)
     end
     s_filtered = filter(s) do (feature, scitype, _)
         if feature in features
-            if scitype <: Union{Missing,Infinite}
+            if scitype != Missing && scitype <: Union{Missing,Infinite}
                 return true
             else
                 check_scitypes && throw(ERR_FEATURE_SCITYPE(feature))
