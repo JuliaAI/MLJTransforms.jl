@@ -34,9 +34,23 @@ function MMI.fit(transformer::ContinuousEncoder, verbosity::Int, X)
 
     new_features = setdiff(hot_report.new_features, features_to_be_dropped)
 
+    # Record the training levels of the `OrderedFactor` features that are
+    # turned into `Continuous` ones, so that `transform` can encode them
+    # with the same codes even if new data lists the levels in a different
+    # order or only contains some of them:
+    ordered_factor_levels = Dict{Symbol,Vector}()
+    if !transformer.one_hot_ordered_factors
+        for (ftr, T) in feature_scitype_tuples
+            if T <: Union{Missing, OrderedFactor} && ftr in features_to_keep
+                ordered_factor_levels[ftr] = rawlevels(MMI.selectcols(X, ftr))
+            end
+        end
+    end
+
     fitresult = (features_to_keep=features_to_keep,
                  one_hot_encoder=hot_encoder,
-                 one_hot_encoder_fitresult=hot_fitresult)
+                 one_hot_encoder_fitresult=hot_fitresult,
+                 ordered_factor_levels=ordered_factor_levels)
 
     # generate the report:
     report = (features_to_keep=features_to_keep,
@@ -52,7 +66,9 @@ MMI.fitted_params(::ContinuousEncoder, fitresult) = fitresult
 
 function MMI.transform(transformer::ContinuousEncoder, fitresult, X)
 
-    features_to_keep, hot_encoder, hot_fitresult = values(fitresult)
+    features_to_keep = fitresult.features_to_keep
+    hot_encoder = fitresult.one_hot_encoder
+    hot_fitresult = fitresult.one_hot_encoder_fitresult
 
     # dump unseen or untransformable features:
     if !issubset(features_to_keep, MMI.schema(X).names)
@@ -67,9 +83,44 @@ function MMI.transform(transformer::ContinuousEncoder, fitresult, X)
     # one-hot encode:
     X1 = transform(hot_encoder, hot_fitresult, X0)
 
+    # align `OrderedFactor` features with the levels seen in `fit`:
+    X2 = _align_ordered_factor_levels(X1, fitresult.ordered_factor_levels)
+
     # convert remaining to continuous:
     verbosity = transformer.transform_silently ? 0 : 1
-    return coerce(X1, Count=>Continuous, OrderedFactor=>Continuous; verbosity)
+    return coerce(X2, Count=>Continuous, OrderedFactor=>Continuous; verbosity)
+
+end
+
+# Return a table like `X` in which each column listed in
+# `ordered_factor_levels` has its levels set to the recorded training
+# levels. Columns are copied first, so neither the input table nor any
+# column it shares with `X` is mutated, and views (`SubArray`s) are
+# materialized into `CategoricalVector`s that support `levels!`.
+function _align_ordered_factor_levels(X, ordered_factor_levels)
+    isempty(ordered_factor_levels) && return X
+    cols = Tables.Columns(X)
+    names = Tables.columnnames(cols)
+    any(nm -> haskey(ordered_factor_levels, nm), names) || return X
+    new_cols = map(names) do nm
+        col = Tables.getcolumn(cols, nm)
+        haskey(ordered_factor_levels, nm) || return col
+        aligned = copy(col)
+        try
+            levels!(aligned, ordered_factor_levels[nm])
+        catch err
+            err isa ArgumentError || rethrow()
+            throw(
+                ArgumentError(
+                    "Found category level mismatch in feature `$nm`: " *
+                    "new data contains levels not seen in fit.",
+                ),
+            )
+        end
+        return aligned
+    end
+    named_cols = NamedTuple{tuple(names...)}(tuple(new_cols...))
+    return MMI.table(named_cols, prototype=X)
 
 end
 
@@ -158,6 +209,10 @@ The fields of `fitted_params(mach)` are:
 
 - `one_hot_encoder_fitresult`: The fitted parameters of the
   `OneHotEncoder` model
+
+- `ordered_factor_levels`: Dictionary mapping each kept `OrderedFactor`
+  feature to its training levels, used to give each level the same code
+  on new data. Empty if `one_hot_ordered_factors=true`.
 
 
 # Report
