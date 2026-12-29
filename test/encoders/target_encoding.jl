@@ -35,16 +35,48 @@ end
 @testset "Compute_m_auto tests" begin
     targets_for_level = [1.0, 2.0, 3.0, 4.0, 5.0]
     y_var = 2.0
-    @test compute_m_auto("Regression", targets_for_level, y_var = y_var) ≈ 2.0 / 2.5
+    @test compute_m_auto("Regression", targets_for_level, y_var = y_var) ≈ 2.5 / 2.0
 
     targets_for_level = [10.0, 20.0, 30.0, 40.0, 50.0]
     y_var = 100.0
-    @test compute_m_auto("Regression", targets_for_level, y_var = y_var) ≈ 100.0 / 250.0
+    @test compute_m_auto("Regression", targets_for_level, y_var = y_var) ≈ 250.0 / 100.0
+
+    # Single-row level and zero overall variance should be finite (0.0), not NaN
+    @test compute_m_auto("Regression", [7.0], y_var = 2.0) == 0.0
+    @test compute_m_auto("Regression", [5.0, 5.0], y_var = 0.0) == 0.0
+
     @test_throws ErrorException compute_m_auto(
         "Classification",
         targets_for_level,
         y_var = y_var,
     )
+end
+
+@testset "TargetEncoder m = :auto shrinkage direction and edge cases" begin
+    X = (A = categorical(["noisy", "noisy", "noisy", "noisy", "consistent", "consistent", "consistent", "consistent", "single"]),)
+    y = [0.0, 10.0, 0.0, 10.0, 4.0, 4.1, 3.9, 4.0, 7.0]
+
+    mach = fit!(machine(TargetEncoder(m = :auto), X, y), verbosity = 0)
+    Xt = MLJBase.transform(mach, X)
+    @test all(isfinite, Xt.A)
+    # Consistent level stays closer to its own mean (4.0) than noisy level (mean 5.0)
+    # is shrunk toward global mean (5.0 == 5.0 here, so check with shifted prior)
+    y2 = [0.0, 10.0, 0.0, 10.0, 4.0, 4.1, 3.9, 4.0, 20.0]
+    mach2 = fit!(machine(TargetEncoder(m = :auto), X, y2), verbosity = 0)
+    Xt2 = MLJBase.transform(mach2, X)
+    @test all(isfinite, Xt2.A)
+    # Consistent level (rows 5:8, mean 4.0) is barely shrunk toward global mean (6.67)
+    @test abs(Xt2.A[5] - 4.0) < 0.01
+    # Noisy level (rows 1:4, mean 5.0) is shrunk more toward global mean (6.67)
+    @test Xt2.A[1] > 5.1
+    # Single-row level (row 9) is finite and equals its target
+    @test Xt2.A[9] == 20.0
+
+    # Constant target (y_var == 0) produces finite values equal to the constant
+    y_const = fill(3.5, length(X.A))
+    mach_const = fit!(machine(TargetEncoder(m = :auto), X, y_const), verbosity = 0)
+    Xt_const = MLJBase.transform(mach_const, X)
+    @test all(==(3.5), Xt_const.A)
 end
 
 
