@@ -82,6 +82,10 @@ $(MMI.doc_header(MissingnessEncoder))
 model. This assumes that the categorical features have raw types that are in `Char`,
 `AbstractString`, and `Number`.
 
+When `ordered_factor=true`, an `OrderedFactor` feature remains an `OrderedFactor`.
+The retained levels keep their original relative order, and a newly added level is
+placed after them.
+
 # Training data
 
 In MLJ (or MLJBase) bind an instance unsupervised `model` to data with

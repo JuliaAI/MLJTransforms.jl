@@ -93,6 +93,9 @@ min_frequency` into a new level (e.g., "Other"). This is useful when some catego
 features have high cardinality and many levels are infrequent. This assumes that the
 categorical features have raw types that are in `Union{AbstractString, Char, Number}`.
 
+When `ordered_factor=true`, an `OrderedFactor` feature remains an `OrderedFactor`.
+The retained levels keep their original relative order, and a newly added level is
+placed after them.
 
 # Training data
 
