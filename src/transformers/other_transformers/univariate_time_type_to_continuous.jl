@@ -123,6 +123,12 @@ end
 
 function MMI.transform(model::UnivariateTimeTypeToContinuous, fitresult, X)
     min_dt, step = fitresult
+    # `fit` promotes a `Date` zero time to a `DateTime` when `step` is a
+    # `TimePeriod` that is not a whole number of days. A `Date` stands for
+    # midnight at the start of that day, so treat `Date` input the same way.
+    if min_dt isa DateTime && eltype(X) === Date
+        X = DateTime.(X)
+    end
     if typeof(min_dt) ≠ eltype(X)
         # Cannot run if eltype in transform differs from zero_time from fit.
         throw(ArgumentError("Different `TimeType` encountered during `transform` than expected from `fit`. Found `$(eltype(X))`, expected `$(typeof(min_dt))`"))
