@@ -63,7 +63,8 @@ function MMI.fit(transformer::OneHotEncoder, verbosity::Int, X)
             ref_name_pairs_given_feature[ftr] = Pair{<:Unsigned,Symbol}[]
             shift = transformer.drop_last ? 1 : 0
             levels = CategoricalArrays.levels(col)
-            fitted_levels_given_feature[ftr] = levels
+            # Keep the fitted levels independent of later changes to the input pool:
+            fitted_levels_given_feature[ftr] = copy(levels)
             if verbosity > 0
                 @info "Spawning $(length(levels)-shift) sub-features "*
                 "to one-hot encode feature :$ftr."
