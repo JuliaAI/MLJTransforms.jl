@@ -183,7 +183,8 @@ $X_doc
 
 - `ensure_categorical::Bool=false`: Only when `single_feat=true` and if `true`, preserves
   the categorical type of the column after recoding (eg, feature should still be
-  recognized as `Multiclass` after transformation)
+  recognized as `Multiclass` after transformation). Ordered categorical columns remain
+  ordered.
 
 # Returns
 
@@ -227,6 +228,15 @@ function generic_transform(
                 level2scalar = mapping_per_feat_level[feat_name]
                 if ensure_categorical
                     new_col = !isempty(level2scalar) ? recode(col, level2scalar...) : col
+                    # `recode` drops the ordering when it introduces a new level.
+                    # Keep the ordering of an ordered input: the retained levels stay
+                    # in their original relative order and a new level goes last.
+                    if !isempty(level2scalar) &&
+                       col isa CategoricalArray &&
+                       new_col isa CategoricalArray &&
+                       isordered(col)
+                        ordered!(new_col, true)
+                    end
                 else
                     new_col =
                         !isempty(level2scalar) ? unwrap.(recode(col, level2scalar...)) : col

@@ -259,3 +259,122 @@ end
         @test r.encoded_features == [:c]
     end
 end
+
+
+@testset "MissingnessEncoder and CardinalityReducer preserve OrderedFactor ordering" begin
+    missing_encoder = MissingnessEncoder(ordered_factor=true)
+    reducer = CardinalityReducer(ordered_factor=true, min_frequency=3)
+    raw(v) = [ismissing(x) ? missing : unwrap(x) for x in v]
+
+    # The first cases use custom orders.
+    cases = [
+        (levels=["medium", "low", "high", "top"], missing_label="missing", other_label="Other"),
+        (levels=['x', 'a', 'z', 'b'], missing_label='m', other_label='O'),
+        (levels=[3, 1, 2, 4], missing_label=0, other_label=0),
+        (levels=UInt8[2, 0, 1, 3], missing_label=-1, other_label=-1),
+        (levels=[true, false], missing_label=-1, other_label=-1),
+    ]
+
+    for case in cases
+        lv = case.levels
+        T = eltype(lv)
+        values = Union{Missing,T}[]
+        for l in lv[1:(end-1)]
+            append!(values, [l, l, l])
+        end
+        append!(values, [lv[end], missing])
+        col = categorical(values; ordered=true, levels=lv)
+        X = DataFrame(; a=col)
+
+        for (model, label) in ((missing_encoder, case.missing_label), (reducer, case.other_label))
+            f, _, _ = MLJBase.fit(model, 0, X)
+            w = MLJBase.transform(model, f, X).a
+            expected = [
+                ismissing(x) ? (model === missing_encoder ? label : missing) :
+                (model === reducer && isequal(x, lv[end]) ? label : x)
+                for x in values
+            ]
+            expected_levels = model === missing_encoder ? vcat(lv, label) : vcat(lv[1:(end-1)], label)
+
+            @test isequal(raw(w), expected)
+            @test isordered(w)
+            @test collect(rawlevels(w)) == expected_levels
+            scitype_w = MLJBase.elscitype(w)
+            scitype_expected = MLJBase.OrderedFactor{length(expected_levels)}
+            @test scitype_w == scitype_expected ||
+                  scitype_w == Union{Missing,scitype_expected}
+            # The newly added level comes after the retained levels.
+            added_index = model === missing_encoder ? length(w) : length(w) - 1
+            @test w[1] < w[added_index]
+        end
+
+        # The input column is not modified.
+        @test isequal(raw(col), values)
+        @test isordered(col)
+        @test rawlevels(col) == lv
+
+        # Unordered columns remain unordered.
+        unordered = copy(col)
+        ordered!(unordered, false)
+        for model in (missing_encoder, reducer)
+            f, _, _ = MLJBase.fit(model, 0, (a=unordered,))
+            @test !isordered(MLJBase.transform(model, f, (a=unordered,)).a)
+        end
+
+        # By default, ordered columns are left unchanged.
+        for model in (MissingnessEncoder(), CardinalityReducer(min_frequency=3))
+            f, _, _ = MLJBase.fit(model, 0, X)
+            w = MLJBase.transform(model, f, X).a
+            @test isordered(w)
+            @test isequal(raw(w), values)
+        end
+    end
+
+    grade = categorical(
+        ["low", "low", "low", "mid", "mid", "mid", "high", missing];
+        ordered=true,
+        levels=["low", "mid", "high"],
+    )
+    X = (grade=grade,)
+
+    # Transforming new data, including empty batches.
+    fm, _, _ = MLJBase.fit(missing_encoder, 0, X)
+    fr, _, _ = MLJBase.fit(reducer, 0, X)
+    new_grade = categorical(
+        ["high", "low", "mid", missing];
+        ordered=true,
+        levels=["low", "mid", "high"],
+    )
+    wm = MLJBase.transform(missing_encoder, fm, (grade=new_grade,)).grade
+    wr = MLJBase.transform(reducer, fr, (grade=new_grade,)).grade
+    @test isordered(wm)
+    @test isordered(wr)
+    @test isequal(raw(wm), ["high", "low", "mid", "missing"])
+    @test isequal(raw(wr), ["Other", "low", "mid", missing])
+    @test rawlevels(wm) == ["low", "mid", "high", "missing"]
+    @test rawlevels(wr) == ["low", "mid", "Other"]
+    for (model, f) in ((missing_encoder, fm), (reducer, fr))
+        e = MLJBase.transform(model, f, (grade=grade[Int[]],)).grade
+        @test isempty(e)
+        @test isordered(e)
+    end
+
+    # No infrequent levels: the reducer leaves the ordered column as it is.
+    none = CardinalityReducer(ordered_factor=true, min_frequency=1)
+    f0, _, _ = MLJBase.fit(none, 0, X)
+    w0 = MLJBase.transform(none, f0, X).grade
+    @test isordered(w0)
+    @test rawlevels(w0) == rawlevels(grade)
+
+    # A following ContinuousEncoder keeps one ordinal column.
+    for (model, expected) in (
+        (missing_encoder, [1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 3.0, 4.0]),
+        (reducer, [1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 3.0, missing]),
+    )
+        pipe = model |> ContinuousEncoder(transform_silently=true)
+        mach = fit!(machine(pipe, X); verbosity=0)
+        W = Tables.columntable(MLJBase.transform(mach, X))
+        @test keys(W) == (:grade,)
+        @test haskey(W, :grade) && isequal(collect(W.grade), expected)
+    end
+end
