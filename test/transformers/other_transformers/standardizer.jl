@@ -171,3 +171,111 @@ end
         @test all(ismissing, Xt.empty_col)
     end
 end
+
+@testset "Standardizer OrderedFactor levels on new data" begin
+    grade = categorical(["low", "mid", "high", "low", "mid"]; ordered=true)
+    levels!(grade, ["low", "mid", "high"])
+    X = (grade=grade, score=[1.0, 2.0, 3.0, 4.0, 5.0])
+    stand = Standardizer(ordered_factor=true)
+    f, _, r = MLJBase.fit(stand, 0, X)
+    @test f.ordered_factor_levels == Dict(:grade => ["low", "mid", "high"])
+    train = MLJBase.transform(stand, f, X).grade
+    @test train ≈ [-0.9561828874675149, 0.23904572186687867, 1.4342743312012722,
+                   -0.9561828874675149, 0.23904572186687867]
+
+    # same levels, different pool order:
+    Xnew = (
+        grade=categorical(["high", "low", "mid"]; ordered=true),
+        score=[1.0, 2.0, 3.0],
+    )
+    @test MLJBase.transform(stand, f, Xnew).grade ≈
+        [1.4342743312012722, -0.9561828874675149, 0.23904572186687867]
+    # the input is not mutated:
+    @test rawlevels(Xnew.grade) == ["high", "low", "mid"]
+
+    # pool containing only some of the fitted levels:
+    Xsub = (
+        grade=categorical(["mid", "high", "mid"]; ordered=true),
+        score=[1.0, 2.0, 3.0],
+    )
+    @test rawlevels(Xsub.grade) == ["high", "mid"]
+    @test MLJBase.transform(stand, f, Xsub).grade ≈
+        [0.23904572186687867, 1.4342743312012722, 0.23904572186687867]
+
+    # subset of the training rows after `droplevels!`:
+    dropped = droplevels!(grade[[2, 3, 5]])
+    @test rawlevels(dropped) == ["mid", "high"]
+    @test MLJBase.transform(stand, f, (grade=dropped, score=[2.0, 3.0, 5.0])).grade ≈
+        [0.23904572186687867, 1.4342743312012722, 0.23904572186687867]
+
+    # missing values:
+    Xmiss = (
+        grade=categorical(["high", missing, "low"]; ordered=true),
+        score=[1.0, 2.0, 3.0],
+    )
+    levels!(Xmiss.grade, ["mid", "high", "low"])
+    Ymiss = MLJBase.transform(stand, f, Xmiss).grade
+    @test isequal(Ymiss, [1.4342743312012722, missing, -0.9561828874675149])
+    @test eltype(Ymiss) == Union{Missing, Float64}
+
+    # empty column:
+    Xempty = (
+        grade=categorical(String[]; ordered=true),
+        score=Float64[],
+    )
+    Yempty = MLJBase.transform(stand, f, Xempty).grade
+    @test Yempty == Float64[]
+
+    # unseen level:
+    Xunseen = (
+        grade=categorical(["low", "huge"]; ordered=true),
+        score=[1.0, 2.0],
+    )
+    @test_throws ArgumentError MLJBase.transform(stand, f, Xunseen)
+
+    # views of a categorical vector:
+    parent = categorical(["low", "high", "mid", "low"]; ordered=true)
+    levels!(parent, ["mid", "high", "low"])
+    Xview = (grade=view(parent, 2:4), score=[1.0, 2.0, 3.0])
+    @test MLJBase.transform(stand, f, Xview).grade ≈
+        [1.4342743312012722, 0.23904572186687867, -0.9561828874675149]
+    @test rawlevels(parent) == ["mid", "high", "low"]
+
+    # DataFrame input and output:
+    df = DataFrame(
+        grade=categorical(["high", "low", "mid"]; ordered=true),
+        score=[1.0, 2.0, 3.0],
+    )
+    Ydf = MLJBase.transform(stand, f, df)
+    @test Ydf isa DataFrame
+    @test Ydf.grade ≈ [1.4342743312012722, -0.9561828874675149, 0.23904572186687867]
+    @test rawlevels(df.grade) == ["high", "low", "mid"]
+
+    # integer-valued levels:
+    ints = categorical([3, 5, 4, 3]; ordered=true)
+    fi, = MLJBase.fit(stand, 0, (g=ints,))
+    @test fi.ordered_factor_levels == Dict(:g => [3, 4, 5])
+    ints_new = categorical([5, 3, 4]; ordered=true)
+    levels!(ints_new, [5, 4, 3])
+    @test MLJBase.transform(stand, fi, (g=ints_new,)).g ≈
+        MLJBase.transform(stand, fi, (g=ints,)).g[[2, 1, 3]]
+
+    # `ordered_factor=false` still leaves OrderedFactor columns unchanged:
+    f0, = MLJBase.fit(Standardizer(), 0, X)
+    @test isempty(f0.ordered_factor_levels)
+    @test MLJBase.transform(Standardizer(), f0, Xnew).grade == Xnew.grade
+
+    # Count columns are still standardized without level alignment:
+    counts = (n=[1, 2, 3, 4, 5], grade=categorical(["high", "low", "mid"]; ordered=true))
+    fc, = MLJBase.fit(Standardizer(count=true, ordered_factor=true), 0,
+                      (n=[1, 2, 3, 4, 5], grade=grade))
+    @test collect(keys(fc.ordered_factor_levels)) == [:grade]
+    Yc = MLJBase.transform(Standardizer(count=true, ordered_factor=true), fc, counts)
+    @test Yc.n ≈ (counts.n .- 3) ./ std(counts.n)
+    @test Yc.grade ≈ [1.4342743312012722, -0.9561828874675149, 0.23904572186687867]
+
+    # univariate Standardizer still works:
+    fu, = MLJBase.fit(Standardizer(), 0, [0.0, 2.0, 4.0])
+    @test MLJBase.transform(Standardizer(), fu, [0.0, 4.0, 8.0]) ≈ [-1.0, 1.0, 3.0]
+    @test MLJBase.inverse_transform(Standardizer(), fu, [-1.0, 1.0, 3.0]) ≈ [0.0, 4.0, 8.0]
+end
