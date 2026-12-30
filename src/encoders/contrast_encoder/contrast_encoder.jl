@@ -88,16 +88,16 @@ function contrast_encoder_fit(
     ordered_factor::Bool = false,
 )
     # mode should be a vector only if features is a vector of the same length
-    mode_is_vector = false
-    if mode isa Vector{Symbol}
-        mode_is_vector = true
+    mode_is_vector = mode isa AbstractVector{Symbol}
+    if mode_is_vector
         ignore && throw(ArgumentError(IGNORE_MUST_FALSE_VEC_MODE))
         length(features) == length(mode) ||
             throw(ArgumentError(LENGTH_MISMATCH_VEC_MODE(length(mode), length(features))))
     end
 
-    # buildmatrix should be specified if mode is :contrast or :hypothesis
-    if mode in (:contrast, :hypothesis)
+    # buildmatrix should be specified if mode (or any element of mode) is :contrast or :hypothesis
+    modes = mode_is_vector ? mode : (mode,)
+    if any(in((:contrast, :hypothesis)), modes)
         buildmatrix === nothing && throw(ArgumentError(BUILDFUNC_MUST_BE_SPECIFIED))
     end
 

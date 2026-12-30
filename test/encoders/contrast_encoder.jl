@@ -39,9 +39,39 @@ X = (name   = categorical(["Ben", "John", "Mary", "John"]),
         )
     end
 
-    # Test BUILDFUNC_MUST_BE_SPECIFIED error
-    @test_throws MLJTransforms.BUILDFUNC_MUST_BE_SPECIFIED begin
+    # Test BUILDFUNC_MUST_BE_SPECIFIED error (scalar, vector, and MLJ interface)
+    @test_throws ArgumentError(MLJTransforms.BUILDFUNC_MUST_BE_SPECIFIED) begin
         contrast_encoder_fit(data, [:A], mode = :contrast, ignore = false)
+    end
+    @test_throws ArgumentError(MLJTransforms.BUILDFUNC_MUST_BE_SPECIFIED) begin
+        contrast_encoder_fit(data, [:A, :B], mode = [:contrast, :dummy], ignore = false)
+    end
+    @test_throws ArgumentError(MLJTransforms.BUILDFUNC_MUST_BE_SPECIFIED) begin
+        contrast_encoder_fit(data, [:A, :B], mode = [:dummy, :hypothesis], ignore = false)
+    end
+    @test_throws ArgumentError(MLJTransforms.BUILDFUNC_MUST_BE_SPECIFIED) begin
+        MLJBase.fit(
+            ContrastEncoder(features = [:A, :B], mode = [:hypothesis, :dummy], ignore = false),
+            0,
+            data,
+        )
+    end
+
+    # Test non-Vector AbstractVector{Symbol} modes (e.g. SubArray view)
+    sub_modes = view([:sum, :dummy, :helmert], 1:2)
+    cache_sub = contrast_encoder_fit(data, [:A, :B], mode = sub_modes, ignore = false)
+    @test cache_sub.vector_given_value_given_feature[:A]["level1"] == get_sum_contrast(3)[1, :]
+    @test cache_sub.vector_given_value_given_feature[:B]["levelX"] == get_dummy_contrast(3)[1, :]
+    @test_throws ArgumentError(MLJTransforms.IGNORE_MUST_FALSE_VEC_MODE) begin
+        contrast_encoder_fit(data, [:A, :B], mode = sub_modes, ignore = true)
+    end
+    @test_throws ArgumentError(MLJTransforms.BUILDFUNC_MUST_BE_SPECIFIED) begin
+        contrast_encoder_fit(
+            data,
+            [:A, :B],
+            mode = view([:contrast, :dummy, :helmert], 1:2),
+            ignore = false,
+        )
     end
 
     # Test MATRIX_SIZE_ERROR
