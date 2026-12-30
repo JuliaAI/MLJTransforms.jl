@@ -235,3 +235,69 @@ end
     @test Xt.c__x == [1.0, 0.0, 1.0]
     @test Xt.c__y == [0.0, 1.0, 0.0]
 end
+
+@testset "OneHotEncoder fitted levels are independent of training data" begin
+    cases = (
+        (OneHotEncoder(), ["red", "blue", "red"], false, ["blue", "red"], "green"),
+        (OneHotEncoder(drop_last=true), ["red", "blue", "red"], false, ["blue", "red"], "green"),
+        (OneHotEncoder(), ["red", "blue", "red"], true, ["red", "blue"], "green"),
+        (OneHotEncoder(ordered_factor=false, drop_last=true),
+         ["red", "blue", "red"], false, ["red", "blue"], "green"),
+        (OneHotEncoder(), Union{Missing,String}["red", missing, "blue"],
+         false, ["blue", "red"], "green"),
+        (OneHotEncoder(), [2, 1, 2], false, [1, 2], 3),
+        (OneHotEncoder(ordered_factor=false), ['b', 'a', 'b'], false, ['a', 'b'], 'c'),
+    )
+    for (t, values, ordered, initial, newlevel) in cases
+        col = categorical(values; levels=initial, ordered)
+        X = (color=col,)
+        f, = MLJBase.fit(t, 0, X)
+        fitted = f.fitted_levels_given_feature[:color]
+        separate = (color=categorical(values; levels=initial, ordered),)
+        expected = Tables.columntable(MLJBase.transform(t, f, separate))
+
+        @test isequal(unwrap.(fitted), initial)
+        @test CategoricalArrays.isordered(fitted) == CategoricalArrays.isordered(levels(col))
+        @test typeof(fitted) == typeof(levels(col))
+
+        # Adding an already known category does not change the encoding:
+        push!(col, initial[1])
+        @test isequal(Tables.columntable(MLJBase.transform(t, f, separate)), expected)
+
+        push!(col, newlevel)
+        @test newlevel in unwrap.(levels(col))
+        @test isequal(unwrap.(fitted), initial)
+        @test CategoricalArrays.isordered(fitted) == CategoricalArrays.isordered(levels(separate.color))
+
+        unseen = (color=categorical(vcat(collect(values), [newlevel]);
+                                    levels=vcat(initial, [newlevel]), ordered),)
+        @test_throws ErrorException MLJBase.transform(t, f, X)
+        @test_throws ErrorException MLJBase.transform(t, f, unseen)
+        @test isequal(Tables.columntable(MLJBase.transform(t, f, separate)), expected)
+    end
+
+    # Mutating the stored fitted levels must not change the training data either:
+    X = (color=categorical(["red", "blue", "red"]),)
+    t = OneHotEncoder()
+    f, = MLJBase.fit(t, 0, X)
+    push!(f.fitted_levels_given_feature[:color], "green")
+    @test unwrap.(levels(X.color)) == ["blue", "red"]
+    @test unwrap.(X.color) == ["red", "blue", "red"]
+
+    # DataFrame rows and ContinuousEncoder:
+    for t in (OneHotEncoder(), OneHotEncoder(drop_last=true),
+              ContinuousEncoder(), ContinuousEncoder(one_hot_ordered_factors=true))
+        X = DataFrame(color=categorical(["red", "blue", "red"]),
+                      grade=categorical(["low", "high", "low"], ordered=true))
+        mach = fit!(machine(t, X); verbosity=0)
+        separate = DataFrame(color=categorical(["red", "blue"]),
+                             grade=categorical(["low", "high"], ordered=true))
+        before = Tables.columntable(MLJBase.transform(mach, separate))
+        push!(X, (color="green", grade="high"))
+        @test_throws ErrorException MLJBase.transform(mach, X)
+        @test Tables.columntable(MLJBase.transform(mach, separate)) == before
+        if t isa OneHotEncoder
+            @test unwrap.(fitted_params(mach).fitted_levels_given_feature[:color]) == ["blue", "red"]
+        end
+    end
+end
