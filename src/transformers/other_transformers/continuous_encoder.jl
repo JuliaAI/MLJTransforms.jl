@@ -88,8 +88,31 @@ function MMI.transform(transformer::ContinuousEncoder, fitresult, X)
 
     # convert remaining to continuous:
     verbosity = transformer.transform_silently ? 0 : 1
-    return coerce(X2, Count=>Continuous, OrderedFactor=>Continuous; verbosity)
 
+    # `OneHotEncoder` returns `Vector{Missing}` columns when every value of a
+    # feature is missing in the new data. `Missing` matches both `Count` and
+    # `OrderedFactor` below, so `coerce` would fail. The coercion itself can
+    # also produce such columns for ordered factors that are all missing:
+    X3 = _continuous_missing_columns(X2)
+    Y = coerce(X3, Count=>Continuous, OrderedFactor=>Continuous; verbosity)
+    return _continuous_missing_columns(Y)
+
+end
+
+# Replace columns whose element type is `Missing` with continuous columns.
+# These are the types of the corresponding columns when the same missing
+# values occur together with non-missing values.
+function _continuous_missing_columns(X)
+    cols = Tables.Columns(X)
+    names = Tables.columnnames(cols)
+    any(nm -> eltype(Tables.getcolumn(cols, nm)) == Missing, names) || return X
+    new_cols = map(names) do nm
+        col = Tables.getcolumn(cols, nm)
+        eltype(col) == Missing || return col
+        return Vector{Union{Missing,Float64}}(fill(missing, length(col)))
+    end
+    named_cols = NamedTuple{tuple(names...)}(tuple(new_cols...))
+    return MMI.table(named_cols, prototype=X)
 end
 
 # Return a table like `X` in which each column listed in
