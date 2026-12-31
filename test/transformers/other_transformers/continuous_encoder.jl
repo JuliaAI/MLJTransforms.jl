@@ -169,4 +169,83 @@
         @test Yh.grade__high == [1.0, 0.0, 0.0]
         @test_throws Exception MLJBase.transform(th, fh, Xsub)
     end
+
+    @testset "New data with only missing categorical values" begin
+        Xmiss = (
+            city=categorical(Union{Missing,String}["Paris", "Rome", missing, missing]),
+            grade=categorical(
+                Union{Missing,String}["low", "high", missing, missing];
+                levels=["low", "high"],
+                ordered=true,
+            ),
+            age=[20.0, 30.0, 40.0, 50.0],
+        )
+        for drop_last in (false, true), one_hot_ordered_factors in (false, true)
+            t = ContinuousEncoder(;
+                drop_last=drop_last,
+                one_hot_ordered_factors=one_hot_ordered_factors,
+                transform_silently=true,
+            )
+            f, = MLJBase.fit(t, 0, Xmiss)
+            full = Tables.columntable(MLJBase.transform(t, f, Xmiss))
+
+            for rows in ([1, 3], [3], [3, 4]), convert_table in (identity, DataFrame)
+                ft, = MLJBase.fit(t, 0, convert_table(Xmiss))
+                data = convert_table(map(c -> c[rows], Xmiss))
+                @testset "rows=$rows" begin
+                    Yraw = MLJBase.transform(t, ft, data)
+                    Y = Tables.columntable(Yraw)
+                    @test keys(Y) == keys(full)
+                    for nm in keys(full)
+                        @test isequal(collect(Y[nm]), collect(full[nm][rows]))
+                        @test eltype(Y[nm]) == eltype(full[nm])
+                    end
+                    if data isa DataFrame
+                        @test Yraw isa DataFrame
+                    else
+                        @test Yraw isa NamedTuple
+                    end
+                end
+            end
+        end
+
+        t = ContinuousEncoder(transform_silently=true)
+        f, = MLJBase.fit(t, 0, Xmiss)
+
+        # the input data is unchanged:
+        @test isequal(
+            [ismissing(v) ? missing : _get(v) for v in Xmiss.city],
+            ["Paris", "Rome", missing, missing],
+        )
+        @test rawlevels(Xmiss.city) == ["Paris", "Rome"]
+        @test rawlevels(Xmiss.grade) == ["low", "high"]
+
+        # through a machine, as in the reported example:
+        @testset "Machine with a single observation" begin
+            mach = fit!(machine(ContinuousEncoder(transform_silently=true), DataFrame(Xmiss));
+                        verbosity=0)
+            Yone = MLJBase.transform(mach, DataFrame(Xmiss)[3:3, :])
+            @test Yone isa DataFrame
+            @test isequal(Yone.city__Paris, [missing])
+            @test isequal(Yone.city__Rome, [missing])
+            @test eltype(Yone.city__Paris) == Union{Missing,Float64}
+            @test Yone.age == [40.0]
+        end
+
+        # an empty table still transforms:
+        Yempty = MLJBase.transform(t, f, map(c -> c[Int[]], Xmiss))
+        @test all(isempty, Yempty)
+
+        # unseen levels are still rejected alongside missing values:
+        unseen = (
+            city=categorical(
+                Union{Missing,String}[missing, "London"];
+                levels=["London", "Paris", "Rome"],
+            ),
+            grade=Xmiss.grade[3:4],
+            age=[40.0, 50.0],
+        )
+        @test_throws ErrorException MLJBase.transform(t, f, unseen)
+    end
+
 end
