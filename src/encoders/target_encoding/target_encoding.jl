@@ -71,7 +71,8 @@ Given the hyperparameter m, compute λ as in [Micci-Barreca, 2001] unless λ was
 """
 function compute_shrinkage(targets_for_level; m = 0, λ = 1.0)
     # If λ has changed from the default then don't recompute
-    if m != 0 && λ == 1.0
+    if λ == 1.0
+        m == 0 && return one(float(m))
         ni = length(targets_for_level)
         λ = ni / (m + ni)
     end
@@ -87,8 +88,8 @@ Only possible for regression tasks
 function compute_m_auto(task, targets_for_level; y_var)
     # call if m=:auto to compute by empirical Bayes est.
     task !== "Regression" && error("m = `auto` is only supported for regression")
-    y_var == 0 && return 0.0
-    y_var_level = length(targets_for_level) <= 1 ? 0.0 : var(targets_for_level)
+    y_var == 0 && return zero(y_var)
+    y_var_level = length(targets_for_level) <= 1 ? zero(y_var) : var(targets_for_level)
     m = y_var_level / y_var
     return m
 end

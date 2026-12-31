@@ -41,9 +41,12 @@ end
     y_var = 100.0
     @test compute_m_auto("Regression", targets_for_level, y_var = y_var) ≈ 250.0 / 100.0
 
-    # Single-row level and zero overall variance should be finite (0.0), not NaN
-    @test compute_m_auto("Regression", [7.0], y_var = 2.0) == 0.0
-    @test compute_m_auto("Regression", [5.0, 5.0], y_var = 0.0) == 0.0
+    # Single-row level and zero overall variance should be finite (0.0), not NaN,
+    # and preserve the element type of y_var
+    @test compute_m_auto("Regression", [7.0], y_var = 2.0) === 0.0
+    @test compute_m_auto("Regression", [5.0, 5.0], y_var = 0.0) === 0.0
+    @test compute_m_auto("Regression", [7.0f0], y_var = 2.0f0) === 0.0f0
+    @test compute_m_auto("Regression", [5.0f0, 5.0f0], y_var = 0.0f0) === 0.0f0
 
     @test_throws ErrorException compute_m_auto(
         "Classification",
@@ -77,6 +80,19 @@ end
     mach_const = fit!(machine(TargetEncoder(m = :auto), X, y_const), verbosity = 0)
     Xt_const = MLJBase.transform(mach_const, X)
     @test all(==(3.5), Xt_const.A)
+
+    # Float32 target preserves Float32 output element type
+    y_f32 = Float32.(y2)
+    mach_f32 = fit!(machine(TargetEncoder(m = :auto), X, y_f32), verbosity = 0)
+    Xt_f32 = MLJBase.transform(mach_f32, X)
+    @test eltype(Xt_f32.A) == Float32
+    @test all(isfinite, Xt_f32.A)
+
+    y_const_f32 = fill(3.5f0, length(X.A))
+    mach_const_f32 = fit!(machine(TargetEncoder(m = :auto), X, y_const_f32), verbosity = 0)
+    Xt_const_f32 = MLJBase.transform(mach_const_f32, X)
+    @test eltype(Xt_const_f32.A) == Float32
+    @test all(==(3.5f0), Xt_const_f32.A)
 end
 
 
