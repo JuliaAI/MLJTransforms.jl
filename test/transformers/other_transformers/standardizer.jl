@@ -171,3 +171,65 @@ end
         @test all(ismissing, Xt.empty_col)
     end
 end
+
+struct CallableTestSelector
+    prefix::String
+end
+(s::CallableTestSelector)(name) = startswith(String(name), s.prefix)
+
+@testset "Standardizer accepts callable struct feature selectors" begin
+    MMI = MLJBase.MLJModelInterface
+    X = (num_a=[1.0, 2.0, 3.0], num_b=[2.0, 4.0, 6.0], other=[4.0, 5.0, 6.0])
+    selector = CallableTestSelector("num_")
+    closure = name -> startswith(String(name), "num_")
+
+    for ignore in (false, true)
+        model = Standardizer(features=selector, ignore=ignore)
+        reference = Standardizer(features=closure, ignore=ignore)
+        @test model.features === selector
+        @test isempty(MMI.clean!(model))
+        f, = MLJBase.fit(model, 0, X)
+        fr, = MLJBase.fit(reference, 0, X)
+        Y = MLJBase.transform(model, f, X)
+        Yr = MLJBase.transform(reference, fr, X)
+        for name in keys(X)
+            selected = xor(startswith(String(name), "num_"), ignore)
+            @test Y[name] ≈ Yr[name]
+            if selected
+                @test Y[name] ≈ [-1.0, 0.0, 1.0]
+            else
+                @test Y[name] == X[name]
+            end
+        end
+        back = MLJBase.inverse_transform(model, f, Y)
+        for name in keys(X)
+            @test back[name] ≈ X[name]
+        end
+    end
+
+    positional = Standardizer(selector, false, false, false)
+    @test positional.features === selector
+
+    # Defaults, vectors and views retain their previous behavior.
+    default = Standardizer()
+    @test default.features isa Vector{Symbol}
+    @test isempty(default.features)
+    fd, = MLJBase.fit(default, 0, X)
+    @test Set(keys(fd.fitresult_given_feature)) == Set(keys(X))
+    symbols = [:num_a, :other]
+    for features in ([:num_a], @view symbols[1:1])
+        model = Standardizer(features=features)
+        f, = MLJBase.fit(model, 0, X)
+        @test collect(keys(f.fitresult_given_feature)) == [:num_a]
+        Y = MLJBase.transform(model, f, X)
+        @test Y.num_a ≈ [-1.0, 0.0, 1.0]
+        @test Y.num_b == X.num_b
+    end
+
+    msg = "Features to be ignored must be specified in features field."
+    @test_throws ArgumentError Standardizer(ignore=true)
+    @test_throws ArgumentError Standardizer(features=Symbol[], ignore=true)
+    mutated = Standardizer(features=selector, ignore=true)
+    mutated.features = Symbol[]
+    @test MMI.clean!(mutated) == msg
+end

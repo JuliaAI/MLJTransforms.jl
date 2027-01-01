@@ -232,3 +232,77 @@ end
     @test elscitype(W_test.grade) == Continuous
     @test W_test.grade == [2.0, 3.0, 1.0]
 end
+
+unwrap_callable_test(v) = [_get_callable_test(x) for x in v]
+_get_callable_test(x) = ismissing(x) ? missing : (x isa CategoricalValue ? _get(x) : x)
+isordered_callable_test(v::AbstractVector) = v isa CategoricalArray ? isordered(v) : false
+
+struct CallableTestFill{T}
+    value::T
+end
+(f::CallableTestFill)(x) = f.value
+
+@testset "FillImputer and UnivariateFillImputer accept callable structs" begin
+    c = categorical(Union{Missing,String}["a", "b", missing, "a"])
+    o = categorical(Union{Missing,String}["low", "high", missing, "low"]; ordered=true)
+    cases = (
+        (:continuous_fill, Union{Missing,Float64}[1.0, 3.0, missing, 1.0], 0.0),
+        (:count_fill, Union{Missing,Int}[1, 3, missing, 1], 0),
+        (:finite_fill, c, c[2]),
+        (:finite_fill, o, o[2]),
+    )
+    for (field, v, value) in cases, use_struct in (false, true)
+        filler = use_struct ? CallableTestFill(value) : (x -> value)
+        uni = UnivariateFillImputer(; (field => filler,)...)
+        @test getproperty(uni, field) === filler
+        fu, = MLJBase.fit(uni, 0, v)
+        outu = MLJBase.transform(uni, fu, v)
+        @test isequal(unwrap_callable_test(outu),
+                  unwrap_callable_test(replace(v, missing => value)))
+
+        table = FillImputer(; (field => filler,)...)
+        @test getproperty(table, field) === filler
+        ft, = MLJBase.fit(table, 0, (x=v,))
+        out = MLJBase.transform(table, ft, (x=v,)).x
+        @test out == outu
+        @test MLJBase.fitted_params(table, ft) |> (p -> p.filler_given_feature[:x]) == value
+        if isordered_callable_test(v)
+            @test isordered(out)
+            @test rawlevels(out) == rawlevels(v)
+        end
+        @test ismissing(v[3])
+    end
+
+    # Default imputation is unchanged.
+    X = (continuous=Union{Missing,Float64}[1.0, 3.0, missing, 5.0],
+         count=Union{Missing,Int}[1, 3, missing, 5],
+         categorical=c)
+    for model in (UnivariateFillImputer(), FillImputer())
+        @test model.continuous_fill === MLJTransforms._median
+        @test model.count_fill === MLJTransforms._round_median
+        @test model.finite_fill === MLJTransforms._mode
+        @test isempty(MLJBase.MLJModelInterface.clean!(model))
+    end
+    default = FillImputer()
+    fd, = MLJBase.fit(default, 0, X)
+    Y = MLJBase.transform(default, fd, X)
+    @test Y.continuous == [1.0, 3.0, 3.0, 5.0]
+    @test Y.count == [1, 3, 3, 5]
+    @test _get(Y.categorical[3]) == "a"
+
+    # Fields remain mutable and existing functions still work.
+    mutable_model = FillImputer(continuous_fill=CallableTestFill(0.0))
+    closure = x -> 2.0
+    mutable_model.continuous_fill = closure
+    @test mutable_model.continuous_fill === closure
+    mutable_model.continuous_fill = CallableTestFill(4.0)
+    fm, = MLJBase.fit(mutable_model, 0, X)
+    @test MLJBase.transform(mutable_model, fm, X).continuous == [1.0, 3.0, 4.0, 5.0]
+
+    # The compatibility check on imputed values is still enforced.
+    bad = UnivariateFillImputer(continuous_fill=CallableTestFill("not a number"))
+    @test_throws ErrorException begin
+        fb, = MLJBase.fit(bad, 0, X.continuous)
+        MLJBase.transform(bad, fb, X.continuous)
+    end
+end
