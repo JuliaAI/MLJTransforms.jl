@@ -64,7 +64,7 @@ MMI.inverse_transform(transformer::UnivariateStandardizer, fitresult, w) =
 
 mutable struct Standardizer <: Unsupervised
     # features to be standardized; empty means all
-    features::Union{AbstractVector{Symbol}, Function}
+    features::Any
     ignore::Bool # features to be ignored
     ordered_factor::Bool
     count::Bool
@@ -73,7 +73,7 @@ end
 # keyword constructor
 function Standardizer(
     ;
-    features::Union{AbstractVector{Symbol}, Function}=Symbol[],
+    features::Any=Symbol[],
     ignore::Bool=false,
     ordered_factor::Bool=false,
     count::Bool=false

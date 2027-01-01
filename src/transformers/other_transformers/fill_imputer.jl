@@ -6,9 +6,9 @@ _round_median(e) = skipmissing(e) |> (f -> round(eltype(f), median(f)))
 _mode(e)         = skipmissing(e) |> mode
 
 @with_kw_noshow mutable struct UnivariateFillImputer <: Unsupervised
-    continuous_fill::Function = _median
-    count_fill::Function      = _round_median
-    finite_fill::Function     = _mode
+    continuous_fill::Any = _median
+    count_fill::Any      = _round_median
+    finite_fill::Any     = _mode
 end
 
 function MMI.fit(transformer::UnivariateFillImputer,
@@ -102,9 +102,9 @@ MMI.fitted_params(::UnivariateFillImputer, fitresult) = fitresult
 
 @with_kw_noshow mutable struct FillImputer <: Unsupervised
     features::Vector{Symbol}  = Symbol[]
-    continuous_fill::Function = _median
-    count_fill::Function      = _round_median
-    finite_fill::Function     = _mode
+    continuous_fill::Any = _median
+    count_fill::Any      = _round_median
+    finite_fill::Any     = _mode
 end
 
 function MMI.fit(transformer::FillImputer, verbosity::Int, X)
