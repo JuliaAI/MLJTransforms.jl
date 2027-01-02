@@ -221,3 +221,59 @@ end
     mach_time = fitt(UnivariateTimeTypeToContinuous(step=Hour(1)), Xt)
     @test_throws ArgumentError MLJBase.transform(mach_time, X)
 end
+
+import Dates
+
+@testset "DateTime input with Microsecond and Nanosecond steps" begin
+    start = DateTime(2024, 1, 1)
+    X = [start - Dates.Millisecond(3),
+         start,
+         start + Dates.Millisecond(3),
+         start + Dates.Second(1)]
+    offsets_ms = [-3.0, 0.0, 3.0, 1000.0]
+
+    steps = (
+        (Dates.Microsecond(2000), 2.0),
+        (Dates.Microsecond(1500), 1.5),
+        (Dates.Microsecond(500), 0.5),
+        (Dates.Microsecond(1), 0.001),
+        (Dates.Microsecond(-1500), -1.5),
+        (Dates.Nanosecond(2_000_000), 2.0),
+        (Dates.Nanosecond(1_250_000), 1.25),
+        (Dates.Nanosecond(1), 0.000001),
+        (Dates.Nanosecond(-500_000), -0.5),
+        # Large steps must not overflow when converting units.
+        (Dates.Microsecond(10^13), 1.0e10),
+    )
+    for (step, ms) in steps
+        model = UnivariateTimeTypeToContinuous(zero_time=start, step=step)
+        fr, _, _ = MLJBase.fit(model, 0, X)
+        @test fr == (start, step)
+        result = MLJBase.transform(model, fr, X)
+        @test result isa Vector{Float64}
+        @test result ≈ offsets_ms ./ ms
+    end
+
+    # Date input fitted with a sub-day step stores a DateTime zero time.
+    dates = [Date(2024, 1, 1), Date(2024, 1, 2)]
+    model = UnivariateTimeTypeToContinuous(step=Dates.Microsecond(1_500_000_000))
+    fr, _, _ = @test_logs (:warn, r"Cannot add `TimePeriod` `step`") MLJBase.fit(model, 0, dates)
+    @test fr == (start, Dates.Microsecond(1_500_000_000))
+    @test MLJBase.transform(model, fr, dates) ≈ [0.0, 86400.0 / 1500.0]
+
+    # Existing behavior for Time input and coarser steps is unchanged.
+    times = [Time(0), Time(0, 0, 0, 1)]
+    model = UnivariateTimeTypeToContinuous(step=Dates.Microsecond(500))
+    @test MLJBase.transform(model, MLJBase.fit(model, 0, times)[1], times) == [0.0, 2.0]
+
+    for (step, expected) in (
+        (Dates.Millisecond(1), offsets_ms),
+        (Dates.Second(1), offsets_ms ./ 1000),
+    )
+        model = UnivariateTimeTypeToContinuous(zero_time=start, step=step)
+        @test MLJBase.transform(model, MLJBase.fit(model, 0, X)[1], X) == expected
+    end
+    months = [DateTime(2024, 1, 1), DateTime(2024, 1, 16), DateTime(2024, 2, 1)]
+    model = UnivariateTimeTypeToContinuous(step=Dates.Month(1))
+    @test MLJBase.transform(model, MLJBase.fit(model, 0, months)[1], months) == [0.0, 15/31, 1.0]
+end
