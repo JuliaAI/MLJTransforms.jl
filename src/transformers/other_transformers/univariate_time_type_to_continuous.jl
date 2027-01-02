@@ -136,6 +136,11 @@ function MMI.transform(model::UnivariateTimeTypeToContinuous, fitresult, X)
     # Set the size of a single step.
     if min_dt isa Dates.Time
         delta = Float64(Dates.value(convert(Nanosecond, step)))
+    elseif min_dt isa DateTime && step isa Union{Dates.Microsecond, Dates.Nanosecond}
+        # Adding a Microsecond or Nanosecond step to a DateTime rounds it to
+        # milliseconds. Use the exact length of the step (in milliseconds).
+        scale = step isa Dates.Microsecond ? 1e3 : 1e6
+        delta = Float64(Dates.value(step)) / scale
     else
         delta = Float64(Dates.value(min_dt + step) - Dates.value(min_dt))
     end
